@@ -8,7 +8,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "vue": "3.5.44"
+    "@synra/theme": "link:../../synra-js/packages/theme",
+    "vue": "3.5.46"
   },
   "devDependencies": {
     "@synra/client": "0.0.11",

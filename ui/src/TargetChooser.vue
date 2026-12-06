@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { StarterHost } from './diagnostics'
-import { onMounted } from 'vue'
+import { UiDevicePicker, UiFeedback, UiSection } from '@synra/theme/vue'
+import { computed, onMounted } from 'vue'
 import { useTargets } from './targets'
 
 const props = defineProps<{ host?: StarterHost, state?: ReturnType<typeof useTargets> }>()
@@ -14,45 +15,41 @@ const messages: Record<string, string> = {
   timeout: '设备列表请求超时；仍在等待宿主结束当前调用。',
   unavailable: '暂时无法读取已配对设备，请稍后刷新。',
 }
+const devices = computed(() => {
+  const counts = new Map<string, number>()
+  for (const computer of computers.value)
+    counts.set(computer.displayName, (counts.get(computer.displayName) ?? 0) + 1)
+  return computers.value.map(computer => ({
+    ...computer,
+    displayName: (counts.get(computer.displayName) ?? 0) > 1
+      ? `${computer.displayName} (${computer.platform} · ${computer.deviceId.slice(-8)})`
+      : computer.displayName,
+  }))
+})
 onMounted(refresh)
 </script>
 
 <template>
-  <section class="card target-card" aria-labelledby="target-title">
-    <div class="section-heading">
-      <h2 id="target-title">
-        目标电脑
-      </h2>
-      <span class="badge">已配对设备</span>
-    </div>
-    <button type="button" data-testid="refresh-targets" :disabled="!host || pending" @click="refresh">
-      {{ pending ? '正在读取设备…' : '刷新设备' }}
-    </button>
-    <p v-if="error" role="alert" class="error">
+  <UiSection>
+    <UiDevicePicker
+      id="target-computer"
+      :model-value="selected?.deviceId ?? ''"
+      :devices="devices"
+      :busy="pending"
+      :disabled="!host"
+      refresh-test-id="refresh-targets"
+      allow-offline
+      @update:model-value="select"
+      @refresh="refresh"
+    />
+    <UiFeedback v-if="error" tone="error" announce="assertive">
       {{ messages[error] }}
-    </p>
-    <p v-else-if="!pending && !computers.length" role="status" class="hint">
-      还没有已配对的电脑，请先在宿主设备页配对。
-    </p>
-    <template v-if="computers.length">
-      <label class="target-label" for="target-computer">在哪台电脑执行</label>
-      <select id="target-computer" :value="selected?.deviceId ?? ''" @change="select(($event.target as HTMLSelectElement).value)">
-        <option value="">
-          请选择电脑
-        </option>
-        <option v-for="computer in computers" :key="computer.deviceId" :value="computer.deviceId">
-          {{ computer.displayName }} · {{ computer.online ? '在线' : '离线' }} · {{ computer.deviceId }}
-        </option>
-      </select>
-    </template>
-    <p v-if="selected" role="status" class="hint">
-      已选择 {{ selected.displayName }}（{{ selected.platform }}）· {{ selected.online ? '在线' : '离线，当前无法发送' }}
-    </p>
-    <p v-else-if="computers.length" role="status" class="hint">
-      请明确选择目标；不会自动使用第一台电脑。
-    </p>
-    <p class="hint">
-      设备配对与在线状态不代表已获操作授权，远端操作仍需单独校验。
-    </p>
-  </section>
+    </UiFeedback>
+    <UiFeedback v-else-if="!pending && !computers.length" announce="polite">
+      请在 Synra 的设备页配对电脑，再返回这里刷新。
+    </UiFeedback>
+    <UiFeedback v-else-if="selected && !selected.online" tone="warning" announce="polite">
+      已选择 {{ selected.displayName }}，当前离线，无法发送。
+    </UiFeedback>
+  </UiSection>
 </template>

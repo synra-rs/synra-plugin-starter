@@ -1,135 +1,95 @@
 <script setup lang="ts">
 import type { StarterHost } from './diagnostics'
-import { computed, ref, watch } from 'vue'
-import { messageFor, useDemoAction, waitForRemoteResponse } from './demo'
+import { UiButton, UiSection } from '@synra/theme/vue'
+import { ref, watch } from 'vue'
+import { demoFailure, useDemoAction } from './demo'
+import DemoFeedback from './DemoFeedback.vue'
 
 interface AppEntry { id: string, name: string, icon?: string }
+
 const props = defineProps<{ host?: StarterHost, targetId?: string, targetOnline?: boolean }>()
 const apps = ref<AppEntry[]>([])
-const selectedApp = ref('')
-const listAction = useDemoAction(props.host, 'starter.apps-list')
-const openAction = useDemoAction(props.host, 'starter.apps-open')
-const canUseTarget = computed(() => Boolean(props.host && props.targetId && props.targetOnline))
+const launching = ref('')
+const list = useDemoAction(props, 'starter.apps-list')
+const open = useDemoAction(props, 'starter.apps-open')
 
-async function refresh() {
-  if (!canUseTarget.value)
-    return
-  const requestId = props.host?.requestId()
-  if (!requestId)
-    return
-  const queued = await listAction.run({ target: props.targetId, requestId })
-  if (typeof queued !== 'object' || queued === null || !('requestId' in queued) || typeof queued.requestId !== 'string')
-    return
-  const response = await waitForRemoteResponse(props.host!, requestId, stage => {
-    listAction.state.value = { ...listAction.state.value, stage }
-  })
-  if (!response) {
-    listAction.state.value = { status: 'timeout', error: 'timeout', stage: '等待电脑端响应超时' }
-    return
-  }
-  if (response.status === 'error') {
-    listAction.state.value = { status: 'failed', error: response.code ?? 'internal', stage: '已收到电脑端错误响应' }
-    return
-  }
-  if (!Array.isArray(response.value)) {
-    listAction.state.value = { status: 'failed', error: 'internal', stage: '电脑端返回的应用目录格式不正确' }
-    return
-  }
-  apps.value = response.value.flatMap((item: unknown) => {
+function parseApps(value: unknown): AppEntry[] {
+  if (!Array.isArray(value))
+    throw demoFailure('internal')
+  const entries: AppEntry[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
     if (typeof item !== 'object' || item === null || !('id' in item) || !('name' in item))
-      return []
-    if (typeof item.id !== 'string' || !item.id || typeof item.name !== 'string' || !item.name)
-      return []
-    return [{ id: item.id, name: item.name, icon: 'icon' in item && typeof item.icon === 'string' ? item.icon : undefined }]
-  }).slice(0, 64)
-  listAction.state.value = { status: 'completed', error: '', stage: `已收到电脑端应用目录（${apps.value.length} 项）` }
+      continue
+    if (typeof item.id !== 'string' || !item.id || typeof item.name !== 'string' || !item.name || seen.has(item.id))
+      continue
+    seen.add(item.id)
+    entries.push({ id: item.id, name: item.name, icon: 'icon' in item && typeof item.icon === 'string' ? item.icon : undefined })
+    if (entries.length === 64)
+      break
+  }
+  return entries
 }
 
-async function openApp(app: AppEntry) {
-  selectedApp.value = app.id
-  const requestId = props.host?.requestId()
-  if (!requestId)
-    return
-  const queued = await openAction.run({ target: props.targetId, requestId, appId: app.id })
-  if (typeof queued !== 'object' || queued === null || !('requestId' in queued) || typeof queued.requestId !== 'string')
-    return
-  const response = await waitForRemoteResponse(props.host!, requestId, stage => {
-    openAction.state.value = { ...openAction.state.value, stage }
+function refresh() {
+  return list.run(() => ({}), (value) => {
+    apps.value = parseApps(value)
   })
-  if (!response) {
-    openAction.state.value = { status: 'timeout', error: 'timeout', stage: '等待电脑端响应超时' }
-  }
-  else if (response.status === 'ok') {
-    openAction.state.value = { status: 'completed', error: '', stage: '已收到电脑端成功响应' }
-  }
-  else {
-    openAction.state.value = { status: 'failed', error: response.code ?? 'internal', stage: '已收到电脑端错误响应' }
-  }
 }
 
-watch(() => [props.targetId, props.targetOnline] as const, ([targetId, online], previous) => {
-  if (targetId && online && (targetId !== previous?.[0] || online !== previous?.[1]))
+function launch(app: AppEntry) {
+  if (!open.available.value || open.busy.value)
+    return
+  launching.value = app.name
+  void open.run(() => ({ appId: app.id }))
+}
+
+watch(() => [props.targetId, props.targetOnline], () => {
+  apps.value = []
+  launching.value = ''
+  if (list.available.value)
     void refresh()
 }, { immediate: true })
 </script>
 
 <template>
-  <section class="card demo-card" aria-labelledby="apps-title">
-    <div class="section-heading">
-      <div>
-        <p class="card-kicker">
-          能力演示 03
-        </p>
-        <h2 id="apps-title">
-          应用坞
-        </h2>
-      </div>
-      <button type="button" class="quiet compact" :disabled="!canUseTarget || listAction.state.value.status === 'sending'" @click="refresh">
-        {{ listAction.state.value.status === 'sending' ? '正在读取…' : '刷新' }}
-      </button>
-    </div>
-    <p class="hint">
-      电脑端只返回允许展示的应用名称和图标。Starter 发送稳定应用 ID，不接收执行路径。
-    </p>
+  <UiSection title="电脑应用">
+    <template #actions>
+      <UiButton variant="default" :disabled="!list.available.value || list.busy.value" :aria-busy="list.busy.value" @click="refresh">
+        {{ list.busy.value ? '正在读取…' : '刷新应用' }}
+      </UiButton>
+    </template>
     <div v-if="apps.length" class="app-grid">
-      <button v-for="app in apps" :key="app.id" type="button" class="app-tile" :class="{ active: selectedApp === app.id }" @click="openApp(app)">
-        <span class="app-icon" aria-hidden="true">{{ app.icon ?? '▦' }}</span>
+      <UiButton
+        v-for="app in apps"
+        :key="app.id"
+        class="app-tile"
+        variant="default"
+        :disabled="!open.available.value || open.busy.value"
+        :aria-label="`在电脑上打开 ${app.name}`"
+        @click="launch(app)"
+      >
+        <span class="app-symbol" aria-hidden="true">{{ app.icon || '▦' }}</span>
         <span>{{ app.name }}</span>
-      </button>
+      </UiButton>
     </div>
-    <p v-else-if="!canUseTarget" class="hint" role="status">
-      选择一台在线电脑后读取应用目录。
+    <p v-else-if="!list.available.value" class="starter-hint">
+      选择一台在线电脑后会读取可打开的应用。
     </p>
-    <p v-else class="empty" role="status">
-      当前宿主没有返回可展示的安全应用目录。
+    <p v-else-if="list.state.value.status === 'completed'" class="starter-hint">
+      这台电脑没有分享可打开的应用。
     </p>
-    <p v-if="listAction.state.value.status === 'completed'" class="success" role="status">
-      电脑端已返回应用目录。
-    </p>
-    <p v-else-if="listAction.state.value.status === 'queued'" class="success" role="status">
-      目录请求已发出，等待电脑端返回白名单。
-    </p>
-    <p v-else-if="listAction.state.value.error" class="error" role="alert">
-      {{ messageFor(listAction.state.value.error) }}
-    </p>
-    <p v-if="listAction.state.value.stage" class="debug-stage" role="status">
-      调试：{{ listAction.state.value.stage }}
-    </p>
-    <p v-if="openAction.state.value.status === 'completed'" class="success" role="status">
-      电脑端已执行打开请求。
-    </p>
-    <p v-else-if="openAction.state.value.status === 'queued'" class="success" role="status">
-      打开请求已发出，等待电脑端执行。
-    </p>
-    <p v-else-if="openAction.state.value.error" class="error" role="alert">
-      {{ messageFor(openAction.state.value.error) }}
-    </p>
-    <p v-if="openAction.state.value.stage" class="debug-stage" role="status">
-      调试：{{ openAction.state.value.stage }}
-    </p>
-    <details class="permission-note">
-      <summary>这项演示需要什么权限</summary>
-      <p>应用目录由电脑端维护白名单。手机端不能传入命令、路径或任意可执行文件。</p>
+    <DemoFeedback :state="list.state.value" queued="正在等待电脑返回应用列表…" />
+    <DemoFeedback :state="open.state.value" :completed="`电脑已打开「${launching}」。`" />
+    <details class="starter-disclosure">
+      <summary>应用权限与请求详情</summary>
+      <p>列表由电脑端维护。只能启动电脑分享的应用。</p>
+      <p v-if="list.state.value.stage">
+        应用列表 {{ list.state.value.stage }}
+      </p>
+      <p v-if="open.state.value.stage">
+        打开应用 {{ open.state.value.stage }}
+      </p>
     </details>
-  </section>
+  </UiSection>
 </template>

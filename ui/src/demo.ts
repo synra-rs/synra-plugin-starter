@@ -1,27 +1,43 @@
 import type { StarterHost } from './diagnostics'
-import { onScopeDispose, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
-export type DemoStatus = 'idle' | 'sending' | 'queued' | 'completed' | 'unsupported' | 'offline' | 'denied' | 'timeout' | 'failed'
+type DemoStatus = 'idle' | 'sending' | 'queued' | 'completed' | 'failed'
 
 export interface DemoState {
   status: DemoStatus
-  error: string
+  error?: string
   stage?: string
 }
 
-export const DEMO_TIMEOUT_MS = 8000
-export const RESPONSE_TIMEOUT_MS = 7000
+interface DemoTarget {
+  host?: StarterHost
+  targetId?: string
+  targetOnline?: boolean
+}
+
+interface RemoteResponse {
+  requestId: string
+  status: 'pending' | 'ok' | 'error'
+  value?: unknown
+  code?: string
+}
+
+const DEMO_TIMEOUT_MS = 8000
+const RESPONSE_TIMEOUT_MS = 7000
+const MAX_ARGS_BYTES = 64 * 1024
 
 const messages: Record<string, string> = {
-  bridge_unavailable: '请在 Synra 中打开此插件。',
-  capability_denied: '当前演示未获授权，请在宿主的插件权限中允许对应能力。',
+  capability_denied: '当前演示未获授权，请在 Synra 的插件权限中允许对应能力。',
   unsupported: '当前宿主尚未实现这项演示能力。',
   device_offline: '目标电脑已离线，请刷新设备列表后重试。',
-  timeout: '请求超时，宿主仍可能正在处理。请等待后再重试。',
-  invalid_argument: '演示参数不符合安全限制。',
+  timeout: '等待响应超时。请确认电脑在线后重试。',
+  invalid_argument: '请求参数无效，请检查输入后重试。',
+  badArgument: '请求参数无效，请检查输入后重试。',
   payload_too_large: '内容超过演示允许的大小限制。',
-  empty_content: '没有可发送的文本，请先在剪贴板中复制内容。',
-  internal: '宿主未完成这次请求，请查看诊断页中的错误记录。',
+  empty_content: '剪贴板中没有可传递的文本。',
+  clipboard_write_failed: '未能写入本机剪贴板。可以选中下方收到的文本后手动复制。',
+  clipboard_read_failed: '无法读取本机剪贴板。可以直接在输入框粘贴文本。',
+  internal: '请求未完成，请稍后重试。',
 }
 
 function codeOf(reason: unknown): string {
@@ -31,19 +47,22 @@ function codeOf(reason: unknown): string {
 }
 
 export function messageFor(code: string): string {
-  return messages[code] ?? messages.internal
+  return Object.hasOwn(messages, code) ? messages[code] : messages.internal
+}
+
+export function demoFailure(code: string) {
+  return Object.assign(new Error(code), { code })
 }
 
 export function isSupportedUrl(value: string): boolean {
-  return /^https?:\/\/\S+$/i.test(value) && value.length <= 2048
-}
-
-interface RemoteResponse {
-  requestId: string
-  status: 'pending' | 'ok' | 'error'
-  value?: unknown
-  code?: string
-  message?: string
+  if (!/^https?:\/\/\S+$/.test(value) || new TextEncoder().encode(value).length > 2048)
+    return false
+  try {
+    return Boolean(new URL(value).hostname)
+  }
+  catch {
+    return false
+  }
 }
 
 function remoteResponse(value: unknown): RemoteResponse | undefined {
@@ -57,97 +76,107 @@ function remoteResponse(value: unknown): RemoteResponse | undefined {
     status: row.status as RemoteResponse['status'],
     value: row.value,
     code: typeof row.code === 'string' ? row.code : undefined,
-    message: typeof row.message === 'string' ? row.message : undefined,
   }
 }
 
-export async function waitForRemoteResponse(
-  host: StarterHost,
-  requestId: string,
-  onStage?: (stage: string) => void,
-): Promise<RemoteResponse | undefined> {
-  const deadline = Date.now() + RESPONSE_TIMEOUT_MS
-  let reportedPending = false
-  onStage?.('开始轮询电脑端响应')
-  while (Date.now() < deadline) {
+async function pollRemote(host: StarterHost, requestId: string, current: () => boolean) {
+  while (current()) {
     try {
       const answer = remoteResponse(await host.self.invoke('starter.response-poll', { requestId }))
-      if (answer && answer.status !== 'pending') {
-        onStage?.(`已收到电脑端${answer.status === 'ok' ? '成功' : '错误'}响应`)
+      if (answer?.requestId === requestId && answer.status !== 'pending')
         return answer
-      }
-      if (!reportedPending) {
-        reportedPending = true
-        onStage?.('电脑端已收到请求，等待执行结果')
-      }
     }
-    catch (reason: unknown) {
-      const code = codeOf(reason)
-      if (!reportedPending) {
-        reportedPending = true
-        onStage?.(`响应轮询暂不可用（${code}），继续等待`)
-      }
+    catch {
+      // The remote response may not be available yet. The deadline bounds polling.
     }
-    await new Promise(resolve => setTimeout(resolve, 150))
+    if (current())
+      await new Promise(resolve => setTimeout(resolve, 150))
   }
-  onStage?.('等待电脑端响应超时')
-  return undefined
 }
 
-export function useDemoAction(host: StarterHost | undefined, action: string) {
-  const state = shallowRef<DemoState>({
-    status: host ? 'idle' : 'unsupported',
-    error: host ? '' : 'bridge_unavailable',
-    stage: host ? '' : '宿主桥接不可用',
+/** One request per control. Results remain scoped to the computer that was selected when it began. */
+export function useDemoAction(target: DemoTarget, action: string) {
+  const state = shallowRef<DemoState>({ status: 'idle' })
+  const busy = ref(false)
+  const available = computed(() => Boolean(target.host && target.targetId && target.targetOnline))
+  let generation = 0
+
+  watch(() => [target.targetId, target.targetOnline], () => {
+    generation++
+    busy.value = false
+    state.value = { status: 'idle' }
   })
-  let active = false
-  let disposed = false
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  function clearTimer() {
-    clearTimeout(timer)
-    timer = undefined
-  }
-
   onScopeDispose(() => {
-    disposed = true
-    clearTimer()
+    generation++
   })
 
-  async function run(args: Record<string, unknown>): Promise<unknown> {
-    if (!host || active || disposed)
-      return undefined
-    active = true
-    state.value = { status: 'sending', error: '', stage: '正在调用插件动作' }
+  async function run(
+    prepare: () => Record<string, unknown> | Promise<Record<string, unknown>>,
+    complete?: (value: unknown) => void | Promise<void>,
+  ) {
+    const { host, targetId } = target
+    if (!host || !targetId || !available.value || busy.value)
+      return
+    const ticket = ++generation
+    const current = () => ticket === generation
+    busy.value = true
+    state.value = { status: 'sending', stage: '正在调用插件动作' }
+    let remoteTimer: ReturnType<typeof setTimeout> | undefined
     let expired = false
-    timer = setTimeout(() => {
+    const requestTimer = setTimeout(() => {
       expired = true
-      state.value = { status: 'timeout', error: 'timeout', stage: '插件动作调用超时' }
+      if (current())
+        state.value = { status: 'failed', error: 'timeout', stage: '插件动作调用超时' }
     }, DEMO_TIMEOUT_MS)
     try {
-      const result = await host.self.invoke(action, args)
-      if (!expired && !disposed)
-        state.value = { status: 'queued', error: '', stage: '请求已发出，等待电脑端处理' }
-      return result
+      const args = await prepare()
+      if (!current() || expired)
+        return
+      const requestId = host.requestId()
+      const request = { ...args, target: targetId, requestId }
+      if (new TextEncoder().encode(JSON.stringify(request)).length > MAX_ARGS_BYTES)
+        throw demoFailure('payload_too_large')
+      const queued = await host.self.invoke(action, request)
+      if (!current() || expired)
+        return
+      clearTimeout(requestTimer)
+      if (typeof queued !== 'object' || queued === null || !('requestId' in queued) || queued.requestId !== requestId)
+        throw demoFailure('internal')
+      state.value = { status: 'queued', stage: '正在轮询电脑端响应' }
+      let polling = true
+      const deadline = new Promise<never>((_, reject) => {
+        remoteTimer = setTimeout(() => {
+          polling = false
+          reject(demoFailure('timeout'))
+        }, RESPONSE_TIMEOUT_MS)
+      })
+      const response = await Promise.race([pollRemote(host, requestId, () => polling && current()), deadline])
+      clearTimeout(remoteTimer)
+      if (!current())
+        return
+      if (!response)
+        throw demoFailure('timeout')
+      if (response.status === 'error')
+        throw demoFailure(response.code ?? 'internal')
+      await complete?.(response.value)
+      if (current())
+        state.value = { status: 'completed', stage: '已收到电脑端成功响应' }
     }
-    catch (reason: unknown) {
-      const code = codeOf(reason)
-      if (!expired && !disposed) {
-        state.value = {
-          status: code === 'capability_denied' ? 'denied' : code === 'device_offline' ? 'offline' : code === 'unsupported' ? 'unsupported' : 'failed',
-          error: code,
-          stage: `插件动作调用失败（${code}）`,
-        }
+    catch (reason) {
+      if (current() && !expired) {
+        const error = codeOf(reason)
+        state.value = { status: 'failed', error, stage: `请求失败 (${error})` }
       }
-      return undefined
     }
     finally {
-      clearTimer()
-      active = false
+      clearTimeout(requestTimer)
+      clearTimeout(remoteTimer)
+      if (current())
+        busy.value = false
     }
   }
 
-  return { state, run }
+  return { state, busy, available, run }
 }
 
 export function safePreview(value: string, max = 160): string {

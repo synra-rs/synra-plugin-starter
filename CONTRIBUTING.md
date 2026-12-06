@@ -24,10 +24,14 @@ CI checks the Vue types, lint and tests with pinned Node/pnpm, then builds the r
 package and verifies `dist/` using the same core revision as the SDK. No release or package
 publishing is part of this work.
 
-The UI uses the published `@synra/client@0.0.11` declarations; no local overrides are retained.
-With the Node version in `.node-version` and pnpm version in `package.json`:
+The UI uses the published `@synra/client@0.0.11` declarations and `@synra/theme` from a
+separate `../synra-js` checkout. Check out the revision specified in
+`.github/workflows/checks.yml` and use the Node version in `.node-version` and pnpm version
+in `package.json`:
 
 ```sh
+pnpm --dir ../synra-js install --frozen-lockfile
+pnpm --dir ../synra-js --filter @synra/theme build
 pnpm install --frozen-lockfile
 pnpm check
 pnpm test
