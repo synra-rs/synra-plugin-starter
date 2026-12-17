@@ -1,23 +1,21 @@
-//! A minimal headless plugin. All host capabilities must be declared and granted before use.
+//! The same component handles background actions, device events and the native page.
 
 #![forbid(unsafe_code)]
 
 use synra_plugin_sdk::{Error, Outcome, exports};
 
-struct Plugin;
+pub(crate) struct Plugin;
 
 impl exports::synra::plugin::lifecycle::Guest for Plugin {
     fn activate(_config_json: String) -> Outcome {
-        if let Outcome::Err(error) = synra_plugin_sdk::host::action_declare(
-            "debug",
-            r#"{"type":"object","additionalProperties":false}"#,
-        ) {
-            return Outcome::Err(error);
-        }
-        crate::actions::declare()
+        // Synra routes only actions listed in the installed manifest.
+        Outcome::Ok(String::new())
     }
 
-    fn deactivate() {}
+    fn deactivate() {
+        crate::view::reset();
+        crate::actions::tickets::clear();
+    }
 
     fn migrate(_from_version: String, _to_version: String) -> Outcome {
         Outcome::Ok(String::new())
@@ -27,8 +25,8 @@ impl exports::synra::plugin::lifecycle::Guest for Plugin {
         Outcome::Ok(String::new())
     }
 
-    fn on_event(_event_json: String) -> Outcome {
-        crate::actions::on_event(&_event_json)
+    fn on_event(event_json: String) -> Outcome {
+        crate::actions::on_event(&event_json)
     }
 }
 
@@ -64,4 +62,4 @@ fn refused() -> Outcome {
     })
 }
 
-synra_plugin_sdk::export!(Plugin);
+synra_plugin_sdk::export!(Plugin, views);

@@ -1,16 +1,18 @@
 //! Starter showcase actions and their bounded argument validation.
 
 use serde_json::Value;
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+
 use synra_plugin_sdk::{Error, Outcome, host};
 
 mod receiver;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tickets;
 
 pub(crate) use receiver::on_event;
 
+pub const INSPECT: &str = "starter.inspect";
+pub const EVENT_INSPECT: &str = "_plugin.@synra-plugin/starter.inspect";
 pub const OPEN_URL: &str = "starter.open-url";
 pub const CLIPBOARD_READ_SELECTION: &str = "starter.clipboard-read-selection";
 pub const CLIPBOARD_WRITE: &str = "starter.clipboard-write";
@@ -31,161 +33,95 @@ const MAX_TEXT: usize = 64 * 1024;
 const MAX_URL: usize = 2048;
 const MAX_APP_ID: usize = 128;
 const MAX_REQUEST_ID: usize = 128;
-const MAX_RESPONSES: usize = 64;
-
-static RESPONSES: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
-
-fn responses() -> &'static Mutex<HashMap<String, Value>> {
-    RESPONSES.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-pub(crate) fn declare() -> Outcome {
-    for (name, schema) in [
-        (
-            OPEN_URL,
-            r#"{"type":"object","properties":{"target":{"type":"string"},"requestId":{"type":"string"},"url":{"type":"string"}},"required":["target","requestId","url"],"additionalProperties":false}"#,
-        ),
-        (
-            CLIPBOARD_READ_SELECTION,
-            r#"{"type":"object","properties":{"target":{"type":"string"},"requestId":{"type":"string"}},"required":["target","requestId"],"additionalProperties":false}"#,
-        ),
-        (
-            CLIPBOARD_WRITE,
-            r#"{"type":"object","properties":{"target":{"type":"string"},"requestId":{"type":"string"},"text":{"type":"string"}},"required":["target","requestId","text"],"additionalProperties":false}"#,
-        ),
-        (
-            APPS_LIST,
-            r#"{"type":"object","properties":{"target":{"type":"string"},"requestId":{"type":"string"}},"required":["target","requestId"],"additionalProperties":false}"#,
-        ),
-        (
-            APPS_OPEN,
-            r#"{"type":"object","properties":{"target":{"type":"string"},"requestId":{"type":"string"},"appId":{"type":"string"}},"required":["target","requestId","appId"],"additionalProperties":false}"#,
-        ),
-        (
-            RESPONSE_POLL,
-            r#"{"type":"object","properties":{"requestId":{"type":"string"}},"required":["requestId"],"additionalProperties":false}"#,
-        ),
-    ] {
-        if let Outcome::Err(error) = host::action_declare(name, schema) {
-            return Outcome::Err(error);
-        }
-    }
-    Outcome::Ok(String::new())
-}
 
 pub(crate) fn invoke(name: &str, args: &str) -> Outcome {
     if args.len() > MAX_ARGS {
         return refused("badArgument", "showcase arguments exceed 64 KiB");
     }
     let value = match serde_json::from_str::<Value>(args) {
-        Ok(Value::Object(value)) => value,
+        Ok(value @ Value::Object(_)) => value,
         Ok(_) => return refused("badArgument", "showcase arguments must be a JSON object"),
         Err(_) => return refused("badArgument", "showcase arguments are not valid JSON"),
     };
 
-    match name {
-        RESPONSE_POLL => poll_response(&value),
+    if name == RESPONSE_POLL {
+        return poll_response(&value);
+    }
+    let id = match request_id(&value) {
+        Ok(id) if !id.starts_with("view/") => id,
+        _ => return refused("badArgument", "invalid or reserved request id"),
+    };
+    let target = match target(&value) {
+        Ok(target) => target,
+        Err(error) => return error,
+    };
+    send(name, target, id, &value)
+}
+
+/// Both action and page callers use the same validation and correlation rules.
+pub(crate) fn send(name: &str, target: &str, id: &str, args: &Value) -> Outcome {
+    if !is_device_id(target) {
+        return refused("badArgument", "invalid target");
+    }
+    let mut payload = serde_json::json!({ "requestId": id });
+    let event = match name {
+        INSPECT => EVENT_INSPECT,
+        CLIPBOARD_READ_SELECTION => EVENT_CLIPBOARD_READ_SELECTION,
+        APPS_LIST => EVENT_APPS_LIST,
         OPEN_URL => {
-            let target = match required_string(&value, "target", 64) {
-                Ok(value) => value,
-                Err(error) => return error,
+            let Some(url) = args["url"].as_str().filter(|url| is_supported_url(url)) else {
+                return refused("badArgument", "invalid web address");
             };
-            let url = match required_string(&value, "url", MAX_URL) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            if !is_device_id(target) {
-                return refused("badArgument", "target must be a canonical device id");
-            }
-            if !is_supported_url(url) {
-                return refused("badArgument", "only http and https URLs are supported");
-            }
-            let request_id = match request_id(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            send(
-                target,
-                EVENT_OPEN_URL,
-                serde_json::json!({ "requestId": request_id, "url": url }),
-            )
-        }
-        CLIPBOARD_READ_SELECTION => {
-            let target = match target(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            let request_id = match request_id(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            send(
-                target,
-                EVENT_CLIPBOARD_READ_SELECTION,
-                serde_json::json!({ "requestId": request_id }),
-            )
+            payload["url"] = Value::from(url);
+            EVENT_OPEN_URL
         }
         CLIPBOARD_WRITE => {
-            let target = match target(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
+            let Some(text) = args["text"]
+                .as_str()
+                .filter(|v| !v.is_empty() && v.len() <= MAX_TEXT)
+            else {
+                return refused("badArgument", "invalid clipboard text");
             };
-            let text = match required_string(&value, "text", MAX_TEXT) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            let request_id = match request_id(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            send(
-                target,
-                EVENT_CLIPBOARD_WRITE,
-                serde_json::json!({ "requestId": request_id, "text": text }),
-            )
-        }
-        APPS_LIST => {
-            let target = match target(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            let request_id = match request_id(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            send(
-                target,
-                EVENT_APPS_LIST,
-                serde_json::json!({ "requestId": request_id }),
-            )
+            payload["text"] = Value::from(text);
+            EVENT_CLIPBOARD_WRITE
         }
         APPS_OPEN => {
-            let target = match target(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
+            let Some(app) = args["appId"].as_str().filter(|v| valid_app(v)) else {
+                return refused("badArgument", "invalid app identifier");
             };
-            let app_id = match required_string(&value, "appId", MAX_APP_ID) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            if app_id.trim().is_empty() {
-                return refused("badArgument", "appId cannot be empty");
-            }
-            let request_id = match request_id(&value) {
-                Ok(value) => value,
-                Err(error) => return error,
-            };
-            send(
-                target,
-                EVENT_APPS_OPEN,
-                serde_json::json!({ "requestId": request_id, "appId": app_id }),
-            )
+            payload["appId"] = Value::from(app);
+            EVENT_APPS_OPEN
         }
-        _ => refused("actionNotFound", "unknown Starter showcase action"),
+        _ => return refused("actionNotFound", "unknown Starter showcase action"),
+    };
+    if !host::env_can("event:subscribe:_plugin.@synra-plugin/starter.*") {
+        return refused("capabilityDenied", "response subscription is unavailable");
+    }
+    if !tickets::reserve(target, id) {
+        return refused("busy", "duplicate request or full queue");
+    }
+    match host::device_send(target, event, &payload.to_string()) {
+        Outcome::Ok(_) => {
+            Outcome::Ok(serde_json::json!({ "status": "queued", "requestId": id }).to_string())
+        }
+        Outcome::Err(error) => {
+            tickets::cancel(id);
+            Outcome::Err(error)
+        }
     }
 }
 
-fn target(value: &serde_json::Map<String, Value>) -> Result<&str, Outcome> {
+pub(crate) fn valid_app(id: &str) -> bool {
+    id.len() <= MAX_APP_ID
+        && id.strip_prefix("synra-app-").is_some_and(|tail| {
+            !tail.is_empty()
+                && tail
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        })
+}
+
+fn target(value: &Value) -> Result<&str, Outcome> {
     let target = required_string(value, "target", 64)?;
     if !is_device_id(target) {
         return Err(refused(
@@ -196,15 +132,11 @@ fn target(value: &serde_json::Map<String, Value>) -> Result<&str, Outcome> {
     Ok(target)
 }
 
-fn request_id(value: &serde_json::Map<String, Value>) -> Result<&str, Outcome> {
+fn request_id(value: &Value) -> Result<&str, Outcome> {
     required_string(value, "requestId", MAX_REQUEST_ID)
 }
 
-fn required_string<'a>(
-    value: &'a serde_json::Map<String, Value>,
-    key: &str,
-    max: usize,
-) -> Result<&'a str, Outcome> {
+fn required_string<'a>(value: &'a Value, key: &str, max: usize) -> Result<&'a str, Outcome> {
     let Some(value) = value.get(key).and_then(Value::as_str) else {
         return Err(refused(
             "badArgument",
@@ -220,38 +152,32 @@ fn required_string<'a>(
     Ok(value)
 }
 
-fn send(target: &str, event: &str, payload: Value) -> Outcome {
-    let request_id = payload
-        .get("requestId")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    match host::device_send(target, event, &payload.to_string()) {
-        Outcome::Ok(_) => Outcome::Ok(
-            serde_json::json!({ "status": "queued", "requestId": request_id }).to_string(),
-        ),
-        Outcome::Err(error) => Outcome::Err(error),
-    }
-}
-
-fn poll_response(value: &serde_json::Map<String, Value>) -> Outcome {
+fn poll_response(value: &Value) -> Outcome {
     let request_id = match request_id(value) {
         Ok(value) => value,
         Err(error) => return error,
     };
-    let Ok(mut responses) = responses().lock() else {
-        return refused("internal", "event response storage is unavailable");
+    if request_id.starts_with("view/") {
+        return refused("badArgument", "reserved request id");
+    }
+    let Some(value) = tickets::poll(request_id) else {
+        return refused("notFound", "request expired or unknown");
     };
-    Outcome::Ok(
-        responses
-            .remove(request_id)
-            .unwrap_or_else(|| serde_json::json!({ "status": "pending", "requestId": request_id }))
-            .to_string(),
-    )
+    Outcome::Ok(value.to_string())
 }
 
 fn is_supported_url(value: &str) -> bool {
-    (value.starts_with("https://") || value.starts_with("http://"))
-        && !value.chars().any(char::is_whitespace)
+    let Some(rest) = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    !rest.is_empty()
+        && !rest.starts_with(['/', '?', '#'])
+        && !value
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
         && value.len() <= MAX_URL
 }
 

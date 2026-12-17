@@ -1,0 +1,148 @@
+//! The host serializes all callbacks on the same instance as the event handlers.
+use crate::actions::{self, tickets};
+use std::cell::RefCell;
+use synra_plugin_sdk::views::{Interaction, ViewContext, ViewEffect, ViewError, ViewTree};
+
+mod devices;
+mod exchange;
+mod render;
+#[cfg(test)]
+mod tests;
+
+thread_local! {
+    static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Menu {
+    Main,
+    Links,
+    Clipboard,
+}
+
+struct Page {
+    menu: Menu,
+    context: ViewContext,
+    revision: u64,
+    devices: devices::Picker,
+    exchange: exchange::Exchange,
+}
+
+impl Page {
+    fn new(context: ViewContext) -> Self {
+        Self {
+            menu: Menu::Main,
+            context,
+            revision: 0,
+            devices: devices::Picker::default(),
+            exchange: exchange::Exchange::default(),
+        }
+    }
+
+    fn interact(&mut self, event: Interaction) -> Result<ViewEffect, ViewError> {
+        if event.id != self.context.id || event.request <= self.revision {
+            return Err(ViewError::Stale);
+        }
+        if event.attachment.is_some() {
+            return Err(ViewError::Rejected);
+        }
+        self.revision = event.request;
+        match (event.node, event.binding.as_str()) {
+            (10..=15, "select") if self.devices.online().is_none() => {
+                if self.devices.select(event.node)? {
+                    self.exchange.clear();
+                }
+            }
+            (16, "previous") if self.devices.online().is_none() => self.devices.turn(false)?,
+            (17, "next") if self.devices.online().is_none() => self.devices.turn(true)?,
+            (18, "change") if self.devices.online().is_some() => {
+                self.devices.deselect();
+                self.exchange.clear();
+                self.menu = Menu::Main;
+            }
+            (22, "cancel") if self.exchange.waiting() => self.exchange.cancel(),
+            _ => {
+                let target = self.devices.online().ok_or(ViewError::Rejected)?;
+                if self.exchange.waiting() {
+                    return Err(ViewError::Rejected);
+                }
+                match (self.menu, event.node, event.binding.as_str()) {
+                    (Menu::Main, 23, "links") => self.menu = Menu::Links,
+                    (Menu::Main, 24, "clipboard") => self.menu = Menu::Clipboard,
+                    (Menu::Links | Menu::Clipboard, 25, "back") => self.menu = Menu::Main,
+                    (Menu::Main, 30..=31 | 40..=71, _)
+                    | (Menu::Links, 32..=33, _)
+                    | (Menu::Clipboard, 34..=35, _) => {
+                        let ticket = format!("view/{}/{}", self.context.id, event.request);
+                        self.exchange
+                            .start(target, ticket, event.node, &event.binding)?;
+                        return Ok(ViewEffect::Refresh);
+                    }
+                    _ => return Err(ViewError::Rejected),
+                }
+                self.exchange.clear();
+            }
+        }
+        Ok(ViewEffect::Refresh)
+    }
+
+    fn read(&mut self) -> ViewTree {
+        if self.devices.update(devices::computers()) {
+            self.exchange.clear();
+            self.menu = Menu::Main;
+        }
+        self.exchange.receive();
+        self.tree()
+    }
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        self.exchange.clear();
+    }
+}
+
+pub(crate) fn reset() {
+    PAGE.set(None);
+}
+
+#[cfg(target_arch = "wasm32")]
+impl synra_plugin_sdk::views::Guest for crate::guest::Plugin {
+    fn open(context: ViewContext) -> Result<ViewTree, ViewError> {
+        if context.entry != "starter" || PAGE.with_borrow(Option::is_some) {
+            return Err(ViewError::Unavailable);
+        }
+        let mut page = Page::new(context);
+        let tree = page.read();
+        PAGE.set(Some(page));
+        Ok(tree)
+    }
+
+    fn read(id: u64) -> Result<ViewTree, ViewError> {
+        PAGE.with_borrow_mut(|slot| {
+            slot.as_mut()
+                .filter(|p| p.context.id == id)
+                .map(Page::read)
+                .ok_or(ViewError::Stale)
+        })
+    }
+
+    fn interact(event: Interaction) -> Result<ViewEffect, ViewError> {
+        PAGE.with_borrow_mut(|slot| slot.as_mut().ok_or(ViewError::Stale)?.interact(event))
+    }
+
+    fn close(id: u64) {
+        if PAGE.with_borrow(|slot| slot.as_ref().is_some_and(|p| p.context.id == id)) {
+            reset();
+        }
+    }
+}
+
+/// Keep untrusted labels within the host's UTF-8 and directionality rules.
+fn label(input: &str, limit: usize) -> String {
+    let value: String = input.chars()
+        .filter(|c| !c.is_control() && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .take(limit)
+        .collect();
+    value.trim().to_owned()
+}

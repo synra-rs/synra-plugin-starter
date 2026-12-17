@@ -21,7 +21,12 @@ fn validates_http_urls_without_accepting_commands() {
 #[test]
 fn stores_remote_responses_under_the_payload_request_id() -> Result<(), Box<dyn Error>> {
     let request_id = "01TESTREQUEST0000000000000000";
-    let event = serde_json::json!({
+    assert!(super::tickets::reserve(
+        "11111111-1111-4111-8111-111111111111",
+        request_id
+    ));
+    let mut event = serde_json::json!({
+        "senderPluginId": "@synra-plugin/starter",
         "event": EVENT_RESPONSE,
         "from": "11111111-1111-4111-8111-111111111111",
         "requestId": "network-envelope-request",
@@ -31,6 +36,11 @@ fn stores_remote_responses_under_the_payload_request_id() -> Result<(), Box<dyn 
     assert!(matches!(
         on_event(&event.to_string()),
         super::Outcome::Ok(_)
+    ));
+    event["payload"]["value"] = Value::from("duplicate");
+    assert!(matches!(
+        on_event(&event.to_string()),
+        super::Outcome::Err(_)
     ));
     let result = invoke(
         RESPONSE_POLL,
@@ -42,5 +52,49 @@ fn stores_remote_responses_under_the_payload_request_id() -> Result<(), Box<dyn 
     let parsed: Value = serde_json::from_str(&value)?;
     assert_eq!(parsed["requestId"], request_id);
     assert_eq!(parsed["status"], "ok");
+    assert_eq!(parsed["value"], "done");
+    assert!(super::tickets::poll(request_id).is_none());
     Ok(())
+}
+
+#[test]
+fn responses_must_match_a_live_request_and_sender() {
+    use super::{Outcome, tickets};
+    let peer = "11111111-1111-4111-8111-111111111111";
+    let mut event = serde_json::json!({
+        "event": EVENT_RESPONSE, "from":peer, "senderPluginId":"@synra-plugin/starter",
+        "payload":{"requestId":"fresh", "status":"ok"}
+    });
+    let rejected = |e: &Value| matches!(on_event(&e.to_string()), Outcome::Err(_));
+    assert!(rejected(&event));
+    assert!(tickets::reserve(peer, "fresh"));
+    assert!(!tickets::reserve(peer, "fresh"));
+    event["from"] = Value::from("22222222-2222-4222-8222-222222222222");
+    assert!(rejected(&event));
+    event["from"] = Value::from(peer);
+    event["senderPluginId"] = Value::from("@other/plugin");
+    assert!(rejected(&event));
+    assert_eq!(
+        tickets::poll("fresh")
+            .and_then(|v| v["status"].as_str().map(str::to_owned))
+            .as_deref(),
+        Some("pending")
+    );
+    tickets::cancel("fresh");
+    event["senderPluginId"] = Value::from("@synra-plugin/starter");
+    assert!(rejected(&event));
+}
+
+#[test]
+fn background_requests_do_not_evict_an_open_page() {
+    use super::tickets;
+    tickets::clear();
+    assert!(tickets::reserve("peer", "view/1/1"));
+    for i in 0..80 {
+        assert!(tickets::reserve("peer", &i.to_string()));
+    }
+    assert!(tickets::poll("0").is_none());
+    assert!(tickets::poll("view/1/1").is_some());
+    assert!(tickets::poll("79").is_some());
+    tickets::clear();
 }

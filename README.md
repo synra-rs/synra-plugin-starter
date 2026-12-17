@@ -1,32 +1,34 @@
 # Synra Starter
 
-A reference Synra plugin with the identity `@synra-plugin/starter`.
-It combines a Rust/Wasm component with a Vue page to demonstrate device collaboration, scoped capabilities and the host–plugin boundary.
+Starter is a native Synra plugin. A single Rust/Wasm component handles the page,
+background actions and device events. The desktop host renders every control.
 
-## What it does
+## Try it
 
-- Shows a showcase page with home, demos, developer reference, diagnostics and about tabs.
-- Demonstrates URL requests, clipboard requests and a safe application-catalog boundary for an explicitly selected computer.
-- Displays plugin build information and the host's SDK version, kind, locale and theme.
-- Lists paired computers for explicit selection and keeps offline, denied and unsupported states distinct.
-- Validates action arguments in Rust/Wasm before requesting device or platform capabilities.
+1. Build [the plugin](./CONTRIBUTING.md) and install `dist/starter.synra` on two paired computers.
+2. Approve execution and enable Starter. Local diagnostics need no additional permissions.
+3. To run a round trip, grant both copies `device:send:*` and
+   `event:subscribe:_plugin.@synra-plugin/starter.*`. Grant `device:list` on the sender.
+   The optional device-change subscription keeps the visible picker current.
+4. Open Starter, select a computer and request the remote Starter and SDK versions.
+   The page updates on receipt. Stopping the wait discards a late reply.
+   An already queued message may still reach the other computer.
 
-The plugin requests `device:list`, scoped `device:send:*`, the platform clipboard and URL capabilities and the declarations for its showcase actions.
+## Current coverage
 
-Remote event delivery is handled by the host's authenticated peer connection. The UI reports request admission separately from the computer's eventual action result.
+| Feature | What to expect on the native desktop host |
+| --- | --- |
+| Local diagnostics | Plugin, WIT, SDK, host type, language and theme |
+| Computer picker | Explicit selection, pagination, offline state and removal |
+| Remote diagnostics | A correlated request and reply, including while the receiver page is closed |
+| Links and clipboard writes | The page offers two links and sample text. Actions accept custom arguments. The receiving host currently refuses the system effects. |
+| Selected text | Returns unsupported until an approved selection service is available |
+| Application catalog and launch | The receiver currently declines both. Only registered IDs can be opened on a supporting host. |
 
-## Use it
+Use isolated profiles and a trusted network. Loopback checks cover the protocol and native UI.
+Physical devices, arbitrary text entry in the native page and OS effects still require acceptance.
 
-Install the built package in Synra, review its permissions, enable it and open the page.
-On Android, use the host's return bar or system Back to return to Synra.
-A standalone browser can preview the page but cannot provide real host capabilities.
-
-## Build and contribute
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for the pinned SDK/CLI revision, package build and integration checks.
-The package is built and verified before installation; generated files are not source files.
-
-[Plugin guide](https://synra-app.dev/plugins/getting-started) · [Application](https://github.com/synra-rs/synra-app) · [Issues](https://github.com/synra-rs/synra-plugin-starter/issues)
+[Plugin guide](https://synra-app.dev/plugins/getting-started) · [Desktop](https://github.com/synra-rs/synra) · [Issues](https://github.com/synra-rs/synra-plugin-starter/issues)
 
 ## License
 

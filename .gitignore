@@ -1,7 +1,5 @@
 /target/
 /plugin.wasm
-/ui/dist/
-/node_modules/
-**/node_modules/
+/*.synra
 /dist/
 /.synra-build*

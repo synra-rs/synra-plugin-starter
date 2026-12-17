@@ -1,60 +1,47 @@
 # Plugin development
 
-## Development
-
-Rust is pinned in `rust-toolchain.toml`. SDK and author CLI use the reviewed core revision
-`e9c2910b16e0012602772bd0df7477dd41b34c70`. Commit Cargo.lock with the SDK revision. No SDK publication is needed.
+Use the pinned Rust toolchain and commit `Cargo.lock`. The SDK and CLI share the reviewed
+[Core revision](https://github.com/synra-rs/synra-core/commit/bc5c46b87a19c4d15e763906828cc159efff4100).
 
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev e9c2910b16e0012602772bd0df7477dd41b34c70 --locked
+cargo +1.88.0 check --locked --all-targets
+cargo +1.88.0 check --locked --target wasm32-unknown-unknown
+cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev bc5c46b87a19c4d15e763906828cc159efff4100 --locked
 synra-plugin build
 synra-plugin verify --dir dist
-git diff --exit-code -- Cargo.lock
+synra-plugin pack --dir dist --out dist/starter.synra
 ```
 
-The current hybrid-capable core CLI encodes the SDK's Wasm module as a component, builds
-the Vue page, and writes `dist/manifest.json`, `dist/plugin.wasm` and `dist/ui.zip`.
-`verify --dir dist` checks the packaged manifest, binary ABI, imports and actual UI ZIP. A raw `cargo build --target
-wasm32-unknown-unknown` output is not the final component. Generated artifacts are ignored.
-CI checks the Vue types, lint and tests with pinned Node/pnpm, then builds the real hybrid
-package and verifies `dist/` using the same core revision as the SDK. No release or package
-publishing is part of this work.
+The CLI encodes the Rust module into a component. The local archive contains the manifest and
+component. Keep temporary credentials outside the package. The local test build is unsigned.
+CI verifies the real binary, import declarations and archive construction.
 
-The UI uses the published `@synra/client@0.0.11` declarations and `@synra/theme` from a
-separate `../synra-js` checkout. Check out the revision specified in
-`.github/workflows/checks.yml` and use the Node version in `.node-version` and pnpm version
-in `package.json`:
+## Boundaries
 
-```sh
-pnpm --dir ../synra-js install --frozen-lockfile
-pnpm --dir ../synra-js --filter @synra/theme build
-pnpm install --frozen-lockfile
-pnpm check
-pnpm test
-pnpm lint
-pnpm build
-```
+- `src/guest.rs` exports the shared instance. The manifest lists the actions the host may route.
+- `src/view.rs` owns the session and revision. Its modules own selection, presentation and the
+  current exchange. The host validates the control tree and delivers only current interactions.
+- `src/actions.rs` validates and queues outgoing requests. `actions/receiver.rs` checks the
+  sending plugin, device, payload and platform grants. Never substitute a file path for an
+  application ID or a clipboard read for selected text.
+- `actions/tickets.rs` keeps at most 32 outstanding requests in instance memory. Background
+  actions use a unique `requestId` outside the reserved `view/` prefix. Only the first matching
+  response can complete a live request. A new action evicts the oldest background entry at
+  capacity. `starter.response-poll` consumes a completed result once. Set a deadline in the caller.
 
-The native integration gate runs from the application checkout after building this package:
-set `SYNRA_STARTER_PACKAGE` to this repository's absolute `dist` path, then run
-`cargo test --no-default-features --features official-plugin-tests --lib official_starter`
-in the application's `src-tauri/`. It drives production install, scoped consent, activation,
-extracted entry/assets and self-RPC through real Wasmtime, including invalid requests and close.
-It does not render a WebView or prove phone-to-PC delivery.
+## Integration
 
-The application's separate desktop smoke entry has also exercised this package in a real
-Windows WebView: the diagnostic tab reached Wasm through IPC and rendered its result. See the
-application's [development guide](https://github.com/synra-rs/synra-app/blob/main/CONTRIBUTING.md)
-for the isolated debug profile and explicit opt-in. Pixel layout and phone-to-PC delivery remain
-unverified. A successful local diagnostic is not acceptance of remote computer operations.
+Place matching checkouts of `synra-core`, `synra-plugin-starter` and the desktop repository in
+sibling directories. From the desktop root, run `.\scripts\starter.ps1` in PowerShell 7.
+Use `-HostOnly` to omit the GPUI window. The script rebuilds the component, creates a local
+package, pairs two temporary profiles and drives the same plugin on both ends.
+Only the local rehearsal uses automatic grants. Platform permissions stay off.
 
-The target-computer panel reads the host's paired-device list with `device:list`, shows
-offline status, and requires an explicit canonical UUID selection. It never substitutes the
-first computer. Refreshes have a single in-flight request and an eight-second UI deadline;
-late replies after timeout or page exit are ignored. Device pairing or online status does not
-grant permission to execute a remote operation. The showcase cards preserve `unsupported`,
-`capability_denied`, offline, timeout and queued states.
+Check the receiving profile with no page open. Confirm queued and completed states separately,
+rejected platform actions, invalidated selection on unpair and teardown on revocation.
+Window captures are under `target/render-starter/` in the desktop checkout.
+Report physical device tests and OS results separately.

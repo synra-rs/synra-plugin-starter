@@ -17,42 +17,48 @@
       "artifact": "plugin.wasm",
       "stateful": true
     },
-    "ui": {
-      "artifact": "ui.zip",
-      "entry": "index.html"
+    "view": {
+      "entry": "starter",
+      "bindings": [
+        "select", "previous", "next", "change", "inspect", "apps", "launch",
+        "links", "docs", "source", "clipboard", "write", "selection", "back", "cancel"
+      ]
     }
   },
   "capabilities": [
     {
       "cap": "device:list",
+      "optional": true,
       "reason": "Show paired computers and their current connection status for explicit target selection."
     },
     {
+      "cap": "event:subscribe:_synra.device.changed",
+      "optional": true,
+      "reason": "Refresh the open picker when a computer disconnects or is unpaired."
+    },
+    {
       "cap": "device:send:*",
+      "optional": true,
       "reason": "Send the selected showcase request to an explicitly chosen computer."
     },
     {
       "cap": "platform:open-url",
+      "optional": true,
       "reason": "Open a URL on the computer receiving a showcase request."
     },
     {
       "cap": "platform:open-path",
+      "optional": true,
       "reason": "Open a registered local application selected from the computer's application list."
     },
     {
-      "cap": "platform:read-clipboard",
-      "reason": "Read clipboard text on a computer for the clipboard demonstration."
-    },
-    {
       "cap": "platform:write-clipboard",
+      "optional": true,
       "reason": "Write clipboard text on a computer for the clipboard demonstration."
     },
     {
-      "cap": "action:declare:*",
-      "reason": "Register Starter's diagnostic and showcase actions."
-    },
-    {
       "cap": "event:subscribe:_plugin.@synra-plugin/starter.*",
+      "optional": true,
       "reason": "Receive the selected computer's response for Starter showcase requests."
     }
   ],
@@ -62,11 +68,21 @@
       "description": "Read available host environment and plugin build information."
     },
     {
+      "name": "starter.inspect",
+      "description": "Request the remote Starter and host SDK versions without reading private data.",
+      "args": {
+        "type": "object",
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 } },
+        "required": ["target", "requestId"],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "starter.open-url",
       "description": "Ask an explicitly selected computer to open a supported URL.",
       "args": {
         "type": "object",
-        "properties": { "target": { "type": "string" }, "requestId": { "type": "string" }, "url": { "type": "string" } },
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 }, "url": { "type": "string", "maxLength": 2048 } },
         "required": ["target", "requestId", "url"],
         "additionalProperties": false
       }
@@ -76,7 +92,7 @@
       "description": "Ask the selected computer for its current clipboard text.",
       "args": {
         "type": "object",
-        "properties": { "target": { "type": "string" }, "requestId": { "type": "string" } },
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 } },
         "required": ["target", "requestId"],
         "additionalProperties": false
       }
@@ -86,7 +102,7 @@
       "description": "Send text to the selected computer clipboard.",
       "args": {
         "type": "object",
-        "properties": { "target": { "type": "string" }, "requestId": { "type": "string" }, "text": { "type": "string" } },
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 }, "text": { "type": "string", "maxLength": 65536 } },
         "required": ["target", "requestId", "text"],
         "additionalProperties": false
       }
@@ -96,7 +112,7 @@
       "description": "Ask the selected computer for its safe showcase application list.",
       "args": {
         "type": "object",
-        "properties": { "target": { "type": "string" }, "requestId": { "type": "string" } },
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 } },
         "required": ["target", "requestId"],
         "additionalProperties": false
       }
@@ -106,7 +122,7 @@
       "description": "Ask the selected computer to open a registered application.",
       "args": {
         "type": "object",
-        "properties": { "target": { "type": "string" }, "requestId": { "type": "string" }, "appId": { "type": "string" } },
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 }, "appId": { "type": "string", "maxLength": 128 } },
         "required": ["target", "requestId", "appId"],
         "additionalProperties": false
       }
@@ -116,13 +132,14 @@
       "description": "Read the execution result of a Starter showcase request.",
       "args": {
         "type": "object",
-        "properties": { "requestId": { "type": "string" } },
+        "properties": { "requestId": { "type": "string", "maxLength": 128 } },
         "required": ["requestId"],
         "additionalProperties": false
       }
     }
   ],
   "events": [
+    { "name": "_plugin.@synra-plugin/starter.inspect", "payload": { "type": "object", "required": ["requestId"], "properties": { "requestId": { "type": "string", "maxLength": 128 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.open-url", "payload": { "type": "object", "required": ["requestId", "url"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "url": { "type": "string", "maxLength": 2048 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.clipboard-read-selection", "payload": { "type": "object", "required": ["requestId"], "properties": { "requestId": { "type": "string", "maxLength": 128 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.clipboard-write", "payload": { "type": "object", "required": ["requestId", "text"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "text": { "type": "string", "maxLength": 65536 } }, "additionalProperties": false } },
@@ -131,6 +148,7 @@
     { "name": "_plugin.@synra-plugin/starter.response", "payload": { "type": "object", "required": ["requestId", "status"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "status": { "type": "string", "maxLength": 16 }, "code": { "type": "string", "maxLength": 64 }, "message": { "type": "string", "maxLength": 256 }, "value": {} }, "additionalProperties": false } }
   ],
   "handles": [
+    { "event": "_synra.device.changed" },
     { "event": "_plugin.@synra-plugin/starter.*" }
   ]
 }

@@ -2,8 +2,8 @@
 
 use super::{
     EVENT_APPS_LIST, EVENT_APPS_OPEN, EVENT_CLIPBOARD_READ_SELECTION, EVENT_CLIPBOARD_WRITE,
-    EVENT_OPEN_URL, EVENT_RESPONSE, MAX_APP_ID, MAX_REQUEST_ID, MAX_RESPONSES, MAX_TEXT,
-    is_device_id, is_supported_url, refused, responses,
+    EVENT_INSPECT, EVENT_OPEN_URL, EVENT_RESPONSE, MAX_REQUEST_ID, MAX_TEXT, is_device_id,
+    is_supported_url, refused, tickets, valid_app,
 };
 use serde_json::Value;
 use synra_plugin_sdk::{Outcome, host};
@@ -21,10 +21,20 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         Some(Value::Object(value)) => value,
         _ => return refused("badArgument", "event context has no object payload"),
     };
+    if name == "_synra.device.changed"
+        && !event.contains_key("senderPluginId")
+        && payload.is_empty()
+    {
+        // Delivery invalidates the host snapshot. A visible page re-reads authorized devices.
+        return Outcome::Ok(String::new());
+    }
     let from = match event.get("from").and_then(Value::as_str) {
         Some(value) if is_device_id(value) => value,
         _ => return refused("badArgument", "event context has no valid sender device"),
     };
+    if event.get("senderPluginId").and_then(Value::as_str) != Some("@synra-plugin/starter") {
+        return refused("badArgument", "unexpected sender plugin");
+    }
     if name == EVENT_RESPONSE {
         let Some(request_id) = payload.get("requestId").and_then(Value::as_str) else {
             return refused("badArgument", "event response has no request id");
@@ -32,24 +42,35 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         if request_id.is_empty() || request_id.len() > MAX_REQUEST_ID {
             return refused("badArgument", "event response request id is invalid");
         }
-        let Ok(mut responses) = responses().lock() else {
-            return refused("internal", "event response storage is unavailable");
+        return if tickets::deliver(from, request_id, Value::Object(payload.clone())) {
+            Outcome::Ok(String::new())
+        } else {
+            refused("stale", "unknown, foreign or completed response")
         };
-        if responses.len() >= MAX_RESPONSES {
-            responses.clear();
-        }
-        responses.insert(request_id.to_owned(), Value::Object(payload.clone()));
-        return Outcome::Ok(String::new());
     }
     let request_id = match payload.get("requestId").and_then(Value::as_str) {
         Some(value) if !value.is_empty() && value.len() <= MAX_REQUEST_ID => value,
         _ => return refused("badArgument", "event payload has no valid request id"),
     };
     match name {
+        EVENT_INSPECT => reply(
+            from,
+            request_id,
+            Outcome::Ok(
+                serde_json::json!({
+                    "starter": env!("CARGO_PKG_VERSION"),
+                    "sdk": host::env_sdk_version(),
+                    "kind": host::env_host_kind(),
+                })
+                .to_string(),
+            ),
+        ),
         EVENT_OPEN_URL => match payload.get("url").and_then(Value::as_str) {
-            Some(url) if is_supported_url(url) => {
-                reply(from, request_id, host::platform_open_url(url))
-            }
+            Some(url) if is_supported_url(url) => reply(
+                from,
+                request_id,
+                guarded("platform:open-url", || host::platform_open_url(url)),
+            ),
             _ => reply(
                 from,
                 request_id,
@@ -57,9 +78,13 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             ),
         },
         EVENT_CLIPBOARD_WRITE => match payload.get("text").and_then(Value::as_str) {
-            Some(text) if text.len() <= MAX_TEXT => {
-                reply(from, request_id, host::platform_write_clipboard(text))
-            }
+            Some(text) if text.len() <= MAX_TEXT => reply(
+                from,
+                request_id,
+                guarded("platform:write-clipboard", || {
+                    host::platform_write_clipboard(text)
+                }),
+            ),
             _ => reply(
                 from,
                 request_id,
@@ -69,12 +94,15 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         EVENT_CLIPBOARD_READ_SELECTION => reply(
             from,
             request_id,
-            host::platform_open_path("synra-selection://copy"),
+            // Reading the entire clipboard cannot substitute for a foreground selection.
+            refused("unsupported", "no approved selection service"),
         ),
         EVENT_APPS_LIST => reply(
             from,
             request_id,
-            Outcome::Ok(host_app_catalog().to_string()),
+            guarded("platform:open-path", || {
+                Outcome::Ok(Value::Array(host_app_catalog()).to_string())
+            }),
         ),
         EVENT_APPS_OPEN => {
             let Some(app_id) = payload.get("appId").and_then(Value::as_str) else {
@@ -84,7 +112,7 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
                     refused("badArgument", "event app id is invalid"),
                 );
             };
-            if app_id.is_empty() || app_id.len() > MAX_APP_ID || !app_id.starts_with("synra-app-") {
+            if !valid_app(app_id) {
                 return reply(
                     from,
                     request_id,
@@ -94,7 +122,12 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             reply(
                 from,
                 request_id,
-                host::platform_open_path(&format!("synra-app://{app_id}")),
+                guarded("platform:open-path", || {
+                    if !host_app_catalog().iter().any(|app| app["id"] == app_id) {
+                        return refused("badArgument", "unregistered application");
+                    }
+                    host::platform_open_path(&format!("synra-app://{app_id}"))
+                }),
             )
         }
         _ => reply(
@@ -102,6 +135,17 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             request_id,
             refused("notImplemented", "this plugin does not handle that event"),
         ),
+    }
+}
+
+fn guarded(capability: &str, run: impl FnOnce() -> Outcome) -> Outcome {
+    if host::env_can(capability) {
+        run()
+    } else {
+        refused(
+            "unavailable",
+            "receiver lacks permission or platform support",
+        )
     }
 }
 
@@ -119,7 +163,6 @@ fn reply(from: &str, request_id: &str, outcome: Outcome) -> Outcome {
             "requestId": request_id,
             "status": "error",
             "code": error.code,
-            "message": error.message,
         }),
     };
     match host::device_send(from, EVENT_RESPONSE, &payload.to_string()) {
@@ -128,18 +171,17 @@ fn reply(from: &str, request_id: &str, outcome: Outcome) -> Outcome {
     }
 }
 
-fn host_app_catalog() -> Value {
-    Value::Array(
-        host::platform_capabilities()
-            .into_iter()
-            .filter_map(|entry| {
-                let value = entry.strip_prefix("synra-app:")?;
-                let (id, name) = value.split_once('\t')?;
-                if id.is_empty() || name.is_empty() {
-                    return None;
-                }
-                Some(serde_json::json!({ "id": id, "name": name }))
-            })
-            .collect(),
-    )
+fn host_app_catalog() -> Vec<Value> {
+    host::platform_capabilities()
+        .into_iter()
+        .filter_map(|entry| {
+            let value = entry.strip_prefix("synra-app:")?;
+            let (id, name) = value.split_once('\t')?;
+            if !valid_app(id) || name.trim().is_empty() || name.len() > 128 {
+                return None;
+            }
+            Some(serde_json::json!({ "id": id, "name": name }))
+        })
+        .take(32)
+        .collect()
 }
