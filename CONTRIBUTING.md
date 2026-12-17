@@ -3,14 +3,14 @@
 ## Development
 
 Rust is pinned in `rust-toolchain.toml`. SDK and author CLI use the reviewed core revision
-`e59858961d221b0bb60b8217f1abdf8bc4d5b48a`. Commit Cargo.lock with the SDK revision. No SDK publication is needed.
+`e9c2910b16e0012602772bd0df7477dd41b34c70`. Commit Cargo.lock with the SDK revision. No SDK publication is needed.
 
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev e59858961d221b0bb60b8217f1abdf8bc4d5b48a --locked
+cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev e9c2910b16e0012602772bd0df7477dd41b34c70 --locked
 synra-plugin build
 synra-plugin verify --dir dist
 git diff --exit-code -- Cargo.lock
