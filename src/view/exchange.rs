@@ -71,10 +71,20 @@ impl Exchange {
         node: u32,
         binding: &str,
     ) -> Result<(), ViewError> {
+        let (name, args) = self.command(node, binding)?;
+        self.queue(peer, id, name, args)
+    }
+
+    pub fn queue(
+        &mut self,
+        peer: &Computer,
+        id: String,
+        name: &'static str,
+        args: Value,
+    ) -> Result<(), ViewError> {
         if self.waiting() {
             return Err(ViewError::Rejected);
         }
-        let (name, args) = self.command(node, binding)?;
         self.clear();
         match actions::send(name, &peer.id, &id, &args) {
             Outcome::Ok(_) => {
@@ -150,7 +160,7 @@ fn failure(code: &str) -> &'static str {
         "unsupported" | "notImplemented" => "对端暂不支持此操作",
         "unavailable" => "对端未开放此系统能力或尚未授权",
         "deviceOffline" | "device_offline" => "电脑已离线，请刷新设备列表",
-        "badArgument" => "请求参数无效，请重新选择",
+        "badArgument" => "内容无效，请检查输入。链接仅支持 http 或 https。",
         _ => "请求失败，请检查连接和授权后重试",
     }
 }

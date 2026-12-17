@@ -24,7 +24,7 @@ fn click(node: u32, request: u64) -> Interaction {
         node,
         request,
         binding: "select".into(),
-        attachment: None,
+        input: ViewInput::Press,
     }
 }
 
@@ -80,7 +80,7 @@ fn foreign_or_unbound_interactions_do_not_send() {
     assert!(p.interact(event).is_err());
     assert!(p.interact(click(40, 3)).is_err());
     let mut event = click(10, 4);
-    event.attachment = Some("unrequested".into());
+    event.input = ViewInput::Attachment("unrequested".into());
     assert!(p.interact(event).is_err());
     assert!(!p.exchange.waiting());
 }
@@ -110,4 +110,38 @@ fn change_target_retires_an_old_operation_and_hides_submenus() {
     assert!(p.interact(click(11, 5)).is_ok());
     assert!(p.interact(action(32, 6, "docs")).is_err());
     assert!(p.menu == Menu::Main);
+}
+
+#[test]
+fn submissions_require_a_current_request_and_the_visible_field() {
+    let mut p = page();
+    p.devices.update(Ok(vec![Computer {
+        id: "11111111-1111-4111-8111-111111111111".into(),
+        ..computer(1, true)
+    }]));
+    let submit = |request, text: &str| Interaction {
+        binding: "openCustom".into(),
+        input: ViewInput::Submitted(text.into()),
+        ..click(26, request)
+    };
+    assert!(p.interact(click(10, 1)).is_ok());
+    assert!(matches!(
+        p.interact(submit(2, "https://example.org")),
+        Err(ViewError::Rejected)
+    ));
+    assert!(
+        p.interact(Interaction {
+            binding: "links".into(),
+            ..click(23, 3)
+        })
+        .is_ok()
+    );
+    assert!(matches!(
+        p.interact(submit(3, "https://example.org")),
+        Err(ViewError::Stale)
+    ));
+    assert!(p.interact(submit(4, &"界".repeat(683))).is_err());
+    assert!(p.interact(submit(5, "file:///private")).is_ok());
+    assert!(p.exchange.message.contains("内容无效"));
+    assert!(!p.exchange.waiting());
 }

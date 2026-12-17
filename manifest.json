@@ -21,7 +21,8 @@
       "entry": "starter",
       "bindings": [
         "select", "previous", "next", "change", "inspect", "apps", "launch",
-        "links", "docs", "source", "clipboard", "write", "selection", "back", "cancel"
+        "links", "docs", "source", "clipboard", "write", "selection", "back", "cancel",
+        "openCustom", "writeCustom"
       ]
     }
   },

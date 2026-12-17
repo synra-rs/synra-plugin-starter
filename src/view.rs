@@ -1,7 +1,9 @@
 //! The host serializes all callbacks on the same instance as the event handlers.
 use crate::actions::{self, tickets};
 use std::cell::RefCell;
-use synra_plugin_sdk::views::{Interaction, ViewContext, ViewEffect, ViewError, ViewTree};
+use synra_plugin_sdk::views::{
+    Interaction, ViewContext, ViewEffect, ViewError, ViewInput, ViewTree,
+};
 
 mod devices;
 mod exchange;
@@ -43,10 +45,26 @@ impl Page {
         if event.id != self.context.id || event.request <= self.revision {
             return Err(ViewError::Stale);
         }
-        if event.attachment.is_some() {
-            return Err(ViewError::Rejected);
-        }
         self.revision = event.request;
+        match event.input {
+            ViewInput::Press => {}
+            ViewInput::Attachment(_) => return Err(ViewError::Rejected),
+            ViewInput::Submitted(text) => {
+                let peer = self.devices.online().ok_or(ViewError::Rejected)?;
+                let (name, args) = match (self.menu, event.node, event.binding.as_str()) {
+                    (Menu::Links, 26, "openCustom") if text.len() <= 2048 => {
+                        (actions::OPEN_URL, serde_json::json!({"url":text.trim()}))
+                    }
+                    (Menu::Clipboard, 27, "writeCustom") if text.len() <= 4096 => {
+                        (actions::CLIPBOARD_WRITE, serde_json::json!({"text":text}))
+                    }
+                    _ => return Err(ViewError::Rejected),
+                };
+                let ticket = format!("view/{}/{}", self.context.id, event.request);
+                self.exchange.queue(peer, ticket, name, args)?;
+                return Ok(ViewEffect::Refresh);
+            }
+        }
         match (event.node, event.binding.as_str()) {
             (10..=15, "select") if self.devices.online().is_none() => {
                 if self.devices.select(event.node)? {

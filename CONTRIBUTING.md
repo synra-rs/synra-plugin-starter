@@ -1,7 +1,7 @@
 # Plugin development
 
 Use the pinned Rust toolchain and commit `Cargo.lock`. The SDK and CLI share the reviewed
-[Core revision](https://github.com/synra-rs/synra-core/commit/bc5c46b87a19c4d15e763906828cc159efff4100).
+[Core revision](https://github.com/synra-rs/synra-core/commit/0f607e32c49602efb533e722543a567878f49c1a).
 
 ```sh
 cargo fmt --all --check
@@ -10,7 +10,7 @@ cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 cargo +1.88.0 check --locked --all-targets
 cargo +1.88.0 check --locked --target wasm32-unknown-unknown
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev bc5c46b87a19c4d15e763906828cc159efff4100 --locked
+cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev 0f607e32c49602efb533e722543a567878f49c1a --locked
 synra-plugin build
 synra-plugin verify --dir dist
 synra-plugin pack --dir dist --out dist/starter.synra

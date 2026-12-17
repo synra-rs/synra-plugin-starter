@@ -21,12 +21,13 @@ background actions and device events. The desktop host renders every control.
 | Local diagnostics | Plugin, WIT, SDK, host type, language and theme |
 | Computer picker | Explicit selection, pagination, offline state and removal |
 | Remote diagnostics | A correlated request and reply, including while the receiver page is closed |
-| Links and clipboard writes | The page offers two links and sample text. Actions accept custom arguments. The receiving host currently refuses the system effects. |
+| Links and clipboard writes | Choose a preset or submit an HTTP(S) link (2,048 UTF-8 bytes) or a single line of text (4,096 bytes). The receiving host currently refuses the system effects. |
 | Selected text | Returns unsupported until an approved selection service is available |
 | Application catalog and launch | The receiver currently declines both. Only registered IDs can be opened on a supporting host. |
 
 Use isolated profiles and a trusted network. Loopback checks cover the protocol and native UI.
-Physical devices, arbitrary text entry in the native page and OS effects still require acceptance.
+Drafts stay in the host until you submit. Changing the computer clears the draft.
+Physical devices, system IMEs and OS effects still require acceptance.
 
 [Plugin guide](https://synra-app.dev/plugins/getting-started) · [Desktop](https://github.com/synra-rs/synra) · [Issues](https://github.com/synra-rs/synra-plugin-starter/issues)
 

@@ -45,6 +45,21 @@ impl Page {
             Menu::Clipboard => ("仅在目标电脑允许时传递文本", &DEMOS[4..]),
         };
         nodes.push(Node::text(19, heading));
+        match self.menu {
+            Menu::Links => nodes.push(Node::edit_text(
+                26,
+                "自定义链接（http 或 https）",
+                "openCustom",
+                2048,
+            )),
+            Menu::Clipboard => nodes.push(Node::edit_text(
+                27,
+                "写入对端剪贴板的文本",
+                "writeCustom",
+                4096,
+            )),
+            Menu::Main => {}
+        }
         for &(id, binding, title) in items {
             nodes.push(Node::button(id, title, binding, true));
         }
