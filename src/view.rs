@@ -62,7 +62,7 @@ impl Page {
                 };
                 let ticket = format!("view/{}/{}", self.context.id, event.request);
                 self.exchange.queue(peer, ticket, name, args)?;
-                return Ok(ViewEffect::Refresh);
+                return Ok(self.exchange.effect());
             }
         }
         match (event.node, event.binding.as_str()) {
@@ -94,7 +94,7 @@ impl Page {
                         let ticket = format!("view/{}/{}", self.context.id, event.request);
                         self.exchange
                             .start(target, ticket, event.node, &event.binding)?;
-                        return Ok(ViewEffect::Refresh);
+                        return Ok(self.exchange.effect());
                     }
                     _ => return Err(ViewError::Rejected),
                 }

@@ -3,7 +3,7 @@
 mod tests;
 use super::{ViewError, actions, devices::Computer, label, tickets};
 use serde_json::{Value, json};
-use synra_plugin_sdk::Outcome;
+use synra_plugin_sdk::{Outcome, views::ViewEffect};
 
 pub(super) const DEMOS: [(u32, &str, &str); 6] = [
     (30, "inspect", "检查对端 Starter 和 SDK 版本"),
@@ -96,6 +96,13 @@ impl Exchange {
         Ok(())
     }
 
+    pub fn effect(&self) -> ViewEffect {
+        self.pending
+            .as_ref()
+            .and_then(|(id, _)| tickets::deadline(id))
+            .map_or(ViewEffect::Refresh, ViewEffect::RefreshAt)
+    }
+
     pub fn receive(&mut self) {
         let Some((id, name)) = self.pending.as_ref() else {
             return;
@@ -160,6 +167,7 @@ fn failure(code: &str) -> &'static str {
         "unsupported" | "notImplemented" => "对端暂不支持此操作",
         "unavailable" => "对端未开放此系统能力或尚未授权",
         "deviceOffline" | "device_offline" => "电脑已离线，请刷新设备列表",
+        "timeout" => "5 秒内未收到执行结果。对端可能已执行，请核实后再操作。",
         "badArgument" => "内容无效，请检查输入。链接仅支持 http 或 https。",
         _ => "请求失败，请检查连接和授权后重试",
     }

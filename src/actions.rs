@@ -63,7 +63,7 @@ pub(crate) fn send(name: &str, target: &str, id: &str, args: &Value) -> Outcome 
     if !is_device_id(target) {
         return refused("badArgument", "invalid target");
     }
-    let mut payload = serde_json::json!({ "requestId": id });
+    let mut payload = serde_json::json!({});
     let event = match name {
         INSPECT => EVENT_INSPECT,
         CLIPBOARD_READ_SELECTION => EVENT_CLIPBOARD_READ_SELECTION,
@@ -97,9 +97,10 @@ pub(crate) fn send(name: &str, target: &str, id: &str, args: &Value) -> Outcome 
     if !host::env_can("event:subscribe:_plugin.@synra-plugin/starter.*") {
         return refused("capabilityDenied", "response subscription is unavailable");
     }
-    if !tickets::reserve(target, id) {
+    let Some(wire) = tickets::reserve(target, id) else {
         return refused("busy", "duplicate request or full queue");
-    }
+    };
+    payload["requestId"] = Value::String(wire);
     match host::device_send(target, event, &payload.to_string()) {
         Outcome::Ok(_) => {
             Outcome::Ok(serde_json::json!({ "status": "queued", "requestId": id }).to_string())

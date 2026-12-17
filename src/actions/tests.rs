@@ -19,18 +19,16 @@ fn validates_http_urls_without_accepting_commands() {
 }
 
 #[test]
-fn stores_remote_responses_under_the_payload_request_id() -> Result<(), Box<dyn Error>> {
+fn maps_a_wire_response_back_to_the_callers_poll_key() -> Result<(), Box<dyn Error>> {
     let request_id = "01TESTREQUEST0000000000000000";
-    assert!(super::tickets::reserve(
-        "11111111-1111-4111-8111-111111111111",
-        request_id
-    ));
+    let wire = super::tickets::reserve("11111111-1111-4111-8111-111111111111", request_id)
+        .ok_or_else(|| std::io::Error::other("ticket"))?;
     let mut event = serde_json::json!({
         "senderPluginId": "@synra-plugin/starter",
         "event": EVENT_RESPONSE,
         "from": "11111111-1111-4111-8111-111111111111",
         "requestId": "network-envelope-request",
-        "payload": { "requestId": request_id, "status": "ok", "value": "done" }
+        "payload": { "requestId": wire, "status": "ok", "value": "done" }
     });
 
     assert!(matches!(
@@ -58,7 +56,7 @@ fn stores_remote_responses_under_the_payload_request_id() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn responses_must_match_a_live_request_and_sender() {
+fn responses_must_match_a_live_request_and_sender() -> Result<(), &'static str> {
     use super::{Outcome, tickets};
     let peer = "11111111-1111-4111-8111-111111111111";
     let mut event = serde_json::json!({
@@ -67,8 +65,9 @@ fn responses_must_match_a_live_request_and_sender() {
     });
     let rejected = |e: &Value| matches!(on_event(&e.to_string()), Outcome::Err(_));
     assert!(rejected(&event));
-    assert!(tickets::reserve(peer, "fresh"));
-    assert!(!tickets::reserve(peer, "fresh"));
+    let wire = tickets::reserve(peer, "fresh").ok_or("reservation")?;
+    event["payload"]["requestId"] = Value::from(wire);
+    assert!(tickets::reserve(peer, "fresh").is_none());
     event["from"] = Value::from("22222222-2222-4222-8222-222222222222");
     assert!(rejected(&event));
     event["from"] = Value::from(peer);
@@ -83,15 +82,16 @@ fn responses_must_match_a_live_request_and_sender() {
     tickets::cancel("fresh");
     event["senderPluginId"] = Value::from("@synra-plugin/starter");
     assert!(rejected(&event));
+    Ok(())
 }
 
 #[test]
 fn background_requests_do_not_evict_an_open_page() {
     use super::tickets;
     tickets::clear();
-    assert!(tickets::reserve("peer", "view/1/1"));
+    assert!(tickets::reserve("peer", "view/1/1").is_some());
     for i in 0..80 {
-        assert!(tickets::reserve("peer", &i.to_string()));
+        assert!(tickets::reserve("peer", &i.to_string()).is_some());
     }
     assert!(tickets::poll("0").is_none());
     assert!(tickets::poll("view/1/1").is_some());

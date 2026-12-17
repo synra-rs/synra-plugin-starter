@@ -5,7 +5,7 @@ fn closing_or_cancelling_removes_the_ticket_and_drops_the_result() {
     tickets::clear();
     let mut exchange = Exchange::default();
     for id in ["view/1/2", "view/2/1"] {
-        assert!(tickets::reserve("peer", id));
+        assert!(tickets::reserve("peer", id).is_some());
         exchange.pending = Some((id.to_owned(), actions::INSPECT));
         exchange.receive();
         assert!(exchange.waiting());

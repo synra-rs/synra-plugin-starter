@@ -1,7 +1,7 @@
 # Plugin development
 
 Use the pinned Rust toolchain and commit `Cargo.lock`. The SDK and CLI share the reviewed
-[Core revision](https://github.com/synra-rs/synra-core/commit/0f607e32c49602efb533e722543a567878f49c1a).
+[Core revision](https://github.com/synra-rs/synra-core/commit/3f174b0a1636c937038a114d10c9760b34f049af).
 
 ```sh
 cargo fmt --all --check
@@ -10,7 +10,7 @@ cargo test --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 cargo +1.88.0 check --locked --all-targets
 cargo +1.88.0 check --locked --target wasm32-unknown-unknown
-cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev 0f607e32c49602efb533e722543a567878f49c1a --locked
+cargo install synra-plugin-cli --git https://github.com/synra-rs/synra-core.git --rev 3f174b0a1636c937038a114d10c9760b34f049af --locked
 synra-plugin build
 synra-plugin verify --dir dist
 synra-plugin pack --dir dist --out dist/starter.synra
@@ -29,9 +29,15 @@ CI verifies the real binary, import declarations and archive construction.
   sending plugin, device, payload and platform grants. Never substitute a file path for an
   application ID or a clipboard read for selected text.
 - `actions/tickets.rs` keeps at most 32 outstanding requests in instance memory. Background
-  actions use a unique `requestId` outside the reserved `view/` prefix. Only the first matching
-  response can complete a live request. A new action evicts the oldest background entry at
-  capacity. `starter.response-poll` consumes a completed result once. Set a deadline in the caller.
+  actions use a local `requestId` outside the reserved `view/` prefix. Each send uses a
+  fresh host-generated ID on the wire. Only the first reply from the selected peer
+  received before the five-second deadline can complete the ticket. A new action evicts
+  the oldest background entry at capacity.
+- `starter.response-poll` returns `pending` before the deadline, then consumes a completed
+  reply or `{"status":"error","code":"timeout","requestId":"…"}` once. An on-time reply
+  can still be read later. A timeout gives no evidence about remote execution.
+- The page requests one `RefreshAt` read. A normal refresh can observe a reply sooner.
+  Never resend a queued action from a read callback.
 
 ## Integration
 
@@ -43,5 +49,6 @@ Only the local rehearsal uses automatic grants. Platform permissions stay off.
 
 Check the receiving profile with no page open. Confirm queued and completed states separately,
 rejected platform actions, invalidated selection on unpair and teardown on revocation.
+Remove Starter from the peer and check that the waiting page recovers without a second send.
 Window captures are under `target/render-starter/` in the desktop checkout.
 Report physical device tests and OS results separately.

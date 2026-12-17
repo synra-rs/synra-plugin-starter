@@ -11,8 +11,9 @@ background actions and device events. The desktop host renders every control.
    `event:subscribe:_plugin.@synra-plugin/starter.*`. Grant `device:list` on the sender.
    The optional device-change subscription keeps the visible picker current.
 4. Open Starter, select a computer and request the remote Starter and SDK versions.
-   The page updates on receipt. Stopping the wait discards a late reply.
-   An already queued message may still reach the other computer.
+   The page updates on receipt. After five seconds without a reply, controls return
+   with a warning. The remote operation may still run. Check its outcome before
+   sending again. Starter never retries automatically and ignores late replies.
 
 ## Current coverage
 
