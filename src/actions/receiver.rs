@@ -45,7 +45,13 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             .get("action")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        return match approval::finish(from, ticket, action, status) {
+        return match approval::finish(
+            from,
+            ticket,
+            action,
+            status,
+            payload.get("text").and_then(Value::as_str),
+        ) {
             Some((wire, outcome)) => reply(from, &wire, outcome),
             None => refused("stale", "no matching approval"),
         };
@@ -105,11 +111,11 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
                 refused("badArgument", "event clipboard text is invalid"),
             ),
         },
-        EVENT_CLIPBOARD_READ_SELECTION => reply(
+        EVENT_CLIPBOARD_READ_SELECTION if payload.len() == 1 => review(
             from,
             request_id,
-            // Reading the entire clipboard cannot substitute for a foreground selection.
-            refused("unsupported", "no approved selection service"),
+            approval::SELECTION,
+            host::platform_read_selection,
         ),
         EVENT_APPS_LIST => reply(
             from,

@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::{cell::RefCell, collections::VecDeque};
 use synra_plugin_sdk::Outcome;
 
+pub(super) const SELECTION: &str = "platform:read-selection";
 pub(super) const APP: &str = "platform:open-path";
 pub(super) const LINK: &str = "platform:open-url";
 pub(super) const COPY: &str = "platform:write-clipboard";
@@ -54,8 +55,14 @@ pub(super) fn finish(
     ticket: &str,
     action: &str,
     status: &str,
+    text: Option<&str>,
 ) -> Option<(String, Outcome)> {
     let result = match (action, status) {
+        (SELECTION, "completed") => {
+            let selected = text.filter(|s| !s.trim().is_empty() && s.len() <= super::MAX_TEXT)?;
+            Outcome::Ok(Value::from(selected).to_string())
+        }
+        (SELECTION, "failed") => refused("selectionFailed", "selection unavailable"),
         (APP, "completed") => Outcome::Ok(r#"{"status":"started"}"#.into()),
         (APP, "failed") => refused("launchFailed", "application launch failed"),
         (LINK, "completed") => Outcome::Ok(r#"{"status":"dispatched"}"#.into()),
@@ -88,22 +95,40 @@ mod tests {
     }
 
     #[test]
+    fn selection_is_disclosed_once_and_keeps_json_literals_as_text() {
+        clear();
+        admit("one", SELECTION);
+        for invalid in [None, Some(""), Some("   ")] {
+            assert!(finish("peer", "one", SELECTION, "completed", invalid).is_none());
+        }
+        let completion = |from| finish(from, "one", SELECTION, "completed", Some("null"));
+        assert!(completion("other").is_none());
+        assert!(matches!(completion("peer"), Some((_,Outcome::Ok(body))) if body == r#""null""#));
+        assert!(completion("peer").is_none());
+        admit("two", SELECTION);
+        assert!(matches!(
+            finish("peer", "two", SELECTION, "declined", Some("private")),
+            Some((_, Outcome::Err(_)))
+        ));
+    }
+
+    #[test]
     fn interleaved_reviews_bind_action_and_ticket() {
         clear();
         admit("app", APP);
-        assert!(finish("peer", "app", LINK, "completed").is_none());
+        assert!(finish("peer", "app", LINK, "completed", None).is_none());
         assert!(
-            matches!(finish("peer","app",APP,"completed"),Some((_,Outcome::Ok(data))) if data.contains("started"))
+            matches!(finish("peer","app",APP,"completed",None),Some((_,Outcome::Ok(data))) if data.contains("started"))
         );
         admit("first", LINK);
         admit("next", COPY);
-        assert!(finish("peer", "first", COPY, "completed").is_none());
-        assert!(finish("peer", "next", LINK, "failed").is_none());
+        assert!(finish("peer", "first", COPY, "completed", None).is_none());
+        assert!(finish("peer", "next", LINK, "failed", None).is_none());
         assert!(
-            matches!(finish("peer","next",COPY,"declined"), Some((id, Outcome::Err(_))) if id == "next")
+            matches!(finish("peer","next",COPY,"declined",None), Some((id, Outcome::Err(_))) if id == "next")
         );
         assert!(
-            matches!(finish("peer","first",LINK,"completed"), Some((id, Outcome::Ok(data))) if id == "first" && data.contains("dispatched"))
+            matches!(finish("peer","first",LINK,"completed",None), Some((id, Outcome::Ok(data))) if id == "first" && data.contains("dispatched"))
         );
     }
 
@@ -112,12 +137,12 @@ mod tests {
         clear();
         assert!(reserve("peer", "wire", COPY, Outcome::Ok(String::new())).is_err());
         admit("ticket", COPY);
-        assert!(finish("other", "ticket", COPY, "completed").is_none());
-        assert!(finish("peer", "old", COPY, "completed").is_none());
-        assert!(finish("peer", "ticket", COPY, "unknown").is_none());
+        assert!(finish("other", "ticket", COPY, "completed", None).is_none());
+        assert!(finish("peer", "old", COPY, "completed", None).is_none());
+        assert!(finish("peer", "ticket", COPY, "unknown", None).is_none());
         assert!(
-            matches!(finish("peer","ticket",COPY,"declined"), Some((id,Outcome::Err(_))) if id == "ticket")
+            matches!(finish("peer","ticket",COPY,"declined",None), Some((id,Outcome::Err(_))) if id == "ticket")
         );
-        assert!(finish("peer", "ticket", COPY, "completed").is_none());
+        assert!(finish("peer", "ticket", COPY, "completed", None).is_none());
     }
 }

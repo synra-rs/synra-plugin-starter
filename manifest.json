@@ -55,6 +55,11 @@
       "reason": "List registered app names and request a launch. Each launch needs approval on this computer."
     },
     {
+      "cap": "platform:read-selection",
+      "optional": true,
+      "reason": "Share only the selection you preview and approve with the requesting computer."
+    },
+    {
       "cap": "platform:write-clipboard",
       "optional": true,
       "reason": "Ask the receiving computer to review and approve a single clipboard write."

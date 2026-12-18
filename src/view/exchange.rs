@@ -93,6 +93,8 @@ impl Exchange {
                     "正在等待对端回执，请在接收端首页核对应用并确认"
                 } else if name == actions::OPEN_URL {
                     "正在等待对端回执，请在接收端首页核对网址并确认"
+                } else if name == actions::CLIPBOARD_READ_SELECTION {
+                    "等待对端回执，请在接收端首页预览并确认选区。连接未加密，请勿共享敏感内容"
                 } else if name == actions::CLIPBOARD_WRITE {
                     "正在等待对端回执，请在接收端首页查看并确认剪贴板请求"
                 } else {
@@ -183,6 +185,7 @@ impl Exchange {
 fn failure(code: &str) -> &'static str {
     match code {
         "capabilityDenied" | "capability_denied" => "缺少权限，请检查两端的发送和事件订阅授权",
+        "selectionFailed" => "无法读取选区，请在支持的窗口中选择一段短文本",
         "unsupported" | "notImplemented" => "对端暂不支持此操作",
         "unavailable" => "对端未开放此系统能力或尚未授权",
         "deviceOffline" | "device_offline" => "电脑已离线，请刷新设备列表",

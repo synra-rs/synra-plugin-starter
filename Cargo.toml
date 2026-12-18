@@ -16,7 +16,7 @@ crate-type = [
 ]
 
 [dependencies]
-synra-plugin-sdk = { git = "https://github.com/synra-rs/synra-core.git", rev = "c24169f9c5aa957c11d43c832669438cdfcfb2d8" }
+synra-plugin-sdk = { git = "https://github.com/synra-rs/synra-core.git", rev = "3e4322a0e91727aae18b433dba87521995f84ad5" }
 serde_json = "1"
 
 [profile.release]
