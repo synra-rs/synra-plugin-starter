@@ -18,6 +18,8 @@
       "stateful": true
     },
     "view": {
+      "protocol": 1,
+      "components": { "desktop": ["editText"], "mobile": ["editText"] },
       "entry": "starter",
       "bindings": [
         "select", "previous", "next", "change", "inspect", "apps", "launch",
