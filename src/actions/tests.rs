@@ -13,7 +13,10 @@ fn validates_only_canonical_device_ids() {
 #[test]
 fn validates_http_urls_without_accepting_commands() {
     assert!(is_supported_url("https://synra-app.dev"));
-    assert!(is_supported_url("http://localhost:8080"));
+    assert!(!is_supported_url("http://localhost:8080"));
+    assert!(!is_supported_url("https://trusted.example@other.example/"));
+    assert!(!is_supported_url("https://trusted.example\\other.example"));
+    assert!(is_supported_url("https://example.com/中文?q=@"));
     assert!(!is_supported_url("file:///tmp/private"));
     assert!(!is_supported_url("https://example.com/a b"));
 }

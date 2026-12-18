@@ -30,7 +30,7 @@ pub(crate) fn reserve(peer: &str, id: &str) -> Option<String> {
 }
 
 /// Allow 30 seconds of receiver review plus transport and callback delivery.
-pub(super) fn reserve_clipboard(peer: &str, id: &str) -> Option<String> {
+pub(super) fn reserve_review(peer: &str, id: &str) -> Option<String> {
     reserve_for(peer, id, 40_000)
 }
 

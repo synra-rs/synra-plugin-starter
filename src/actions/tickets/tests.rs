@@ -1,13 +1,16 @@
 use super::*;
 
 #[test]
-fn clipboard_allows_review_without_extending_other_requests() -> Result<(), &'static str> {
+fn review_deadline_does_not_extend_other_requests() -> Result<(), &'static str> {
     clear();
-    let copy = reserve_clipboard("peer", "copy").ok_or("copy")?;
+    let link = reserve_review("peer", "link").ok_or("link")?;
+    let copy = reserve_review("peer", "copy").ok_or("copy")?;
     let plain = reserve("peer", "plain").ok_or("plain")?;
     env::advance(30_000);
     assert!(!deliver("peer", &plain, json!({"status":"ok"})));
     assert!(deliver("peer", &copy, json!({"status":"ok"})));
+    env::advance(10_000);
+    assert!(!deliver("peer", &link, json!({"status":"ok"})));
     Ok(())
 }
 

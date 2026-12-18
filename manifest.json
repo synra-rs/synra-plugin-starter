@@ -47,7 +47,7 @@
     {
       "cap": "platform:open-url",
       "optional": true,
-      "reason": "Open a URL on the computer receiving a showcase request."
+      "reason": "Ask the receiving computer to review and approve opening one HTTPS link."
     },
     {
       "cap": "platform:open-path",
@@ -82,7 +82,7 @@
     },
     {
       "name": "starter.open-url",
-      "description": "Ask an explicitly selected computer to open a supported URL.",
+      "description": "Request approval to open an HTTPS address on the selected computer.",
       "args": {
         "type": "object",
         "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 }, "url": { "type": "string", "maxLength": 2048 } },

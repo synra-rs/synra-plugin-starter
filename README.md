@@ -12,7 +12,7 @@ background actions and device events. The desktop host renders every control.
    The optional device-change subscription keeps the visible picker current.
 4. Open Starter, select a computer and request the remote Starter and SDK versions.
    The page updates on receipt. After five seconds without a reply (40 seconds for
-   clipboard writes), controls return with a warning. The remote operation may still run. Check its outcome before
+   links and clipboard writes), controls return with a warning. The remote operation may still run. Check its outcome before
    sending again. Starter never retries automatically and ignores late replies.
 
 ## Current coverage
@@ -22,7 +22,7 @@ background actions and device events. The desktop host renders every control.
 | Local diagnostics | Plugin, WIT, SDK, host type, language and theme |
 | Computer picker | Explicit selection, pagination, offline state and removal |
 | Remote diagnostics | A correlated request and reply, including while the receiver page is closed |
-| Links | Choose a preset or submit an HTTP(S) link (2,048 UTF-8 bytes). The receiving host currently refuses this effect. |
+| Links | Choose a preset or submit an HTTPS link (2,048 UTF-8 bytes). On Windows, grant the receiving plugin `platform:open-url` and review the destination on Home within 30 seconds. Approval hands the reviewed URL to the OS. A successful reply does not guarantee the page loaded. Never send private links or tokens over the unencrypted connection. |
 | Clipboard writes | Send one line (1,024 UTF-8 bytes). On Windows, grant the receiving plugin `platform:write-clipboard`, open Home and review the text within 30 seconds. Only explicit approval can replace the clipboard. Never send secrets over this unencrypted connection. Closing the sender page cannot recall a delivered request. |
 | Selected text | Returns unsupported until an approved selection service is available |
 | Application catalog and launch | The receiver currently declines both. Only registered IDs can be opened on a supporting host. |

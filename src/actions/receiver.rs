@@ -2,8 +2,8 @@
 
 use super::{
     EVENT_APPS_LIST, EVENT_APPS_OPEN, EVENT_CLIPBOARD_READ_SELECTION, EVENT_CLIPBOARD_WRITE,
-    EVENT_INSPECT, EVENT_OPEN_URL, EVENT_RESPONSE, MAX_REQUEST_ID, MAX_TEXT, is_device_id,
-    is_supported_url, refused, tickets, valid_app,
+    EVENT_INSPECT, EVENT_OPEN_URL, EVENT_RESPONSE, MAX_REQUEST_ID, MAX_TEXT, approval,
+    is_device_id, is_supported_url, refused, tickets, valid_app,
 };
 use serde_json::Value;
 use synra_plugin_sdk::{Outcome, host};
@@ -32,7 +32,7 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         Some(value) if is_device_id(value) => value,
         _ => return refused("badArgument", "event context has no valid sender device"),
     };
-    if name == "_synra.clipboard.completed" && !event.contains_key("senderPluginId") {
+    if name == "_synra.action.completed" && !event.contains_key("senderPluginId") {
         let ticket = event
             .get("requestId")
             .and_then(Value::as_str)
@@ -41,9 +41,13 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             .get("status")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        return match super::clipboard::finish(from, ticket, status) {
+        let action = payload
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        return match approval::finish(from, ticket, action, status) {
             Some((wire, outcome)) => reply(from, &wire, outcome),
-            None => refused("stale", "no matching clipboard approval"),
+            None => refused("stale", "no matching approval"),
         };
     }
     if event.get("senderPluginId").and_then(Value::as_str) != Some("@synra-plugin/starter") {
@@ -80,11 +84,9 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             ),
         ),
         EVENT_OPEN_URL => match payload.get("url").and_then(Value::as_str) {
-            Some(url) if is_supported_url(url) => reply(
-                from,
-                request_id,
-                guarded("platform:open-url", || host::platform_open_url(url)),
-            ),
+            Some(url) if is_supported_url(url) => review(from, request_id, approval::LINK, || {
+                host::platform_open_url(url)
+            }),
             _ => reply(
                 from,
                 request_id,
@@ -93,13 +95,9 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         },
         EVENT_CLIPBOARD_WRITE => match payload.get("text").and_then(Value::as_str) {
             Some(text) if text.len() <= MAX_TEXT => {
-                let outcome = guarded("platform:write-clipboard", || {
+                review(from, request_id, approval::COPY, || {
                     host::platform_write_clipboard(text)
-                });
-                match super::clipboard::reserve(from, request_id, outcome) {
-                    Ok(()) => Outcome::Ok(String::new()),
-                    Err(error) => reply(from, request_id, error),
-                }
+                })
             }
             _ => reply(
                 from,
@@ -151,6 +149,18 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             request_id,
             refused("notImplemented", "this plugin does not handle that event"),
         ),
+    }
+}
+
+fn review(
+    from: &str,
+    request: &str,
+    action: &'static str,
+    run: impl FnOnce() -> Outcome,
+) -> Outcome {
+    match approval::reserve(from, request, action, guarded(action, run)) {
+        Ok(()) => Outcome::Ok(String::new()),
+        Err(error) => reply(from, request, error),
     }
 }
 

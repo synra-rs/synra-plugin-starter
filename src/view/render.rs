@@ -52,7 +52,7 @@ impl Page {
         match self.menu {
             Menu::Links => nodes.push(Node::edit_text(
                 26,
-                "自定义链接（http 或 https）",
+                "自定义 HTTPS 链接（需对端确认）",
                 "openCustom",
                 2048,
             )),

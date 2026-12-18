@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use synra_plugin_sdk::{Error, Outcome, host};
 
-pub(crate) mod clipboard;
+pub(crate) mod approval;
 mod receiver;
 #[cfg(test)]
 mod tests;
@@ -98,8 +98,8 @@ pub(crate) fn send(name: &str, target: &str, id: &str, args: &Value) -> Outcome 
     if !host::env_can("event:subscribe:_plugin.@synra-plugin/starter.*") {
         return refused("capabilityDenied", "response subscription is unavailable");
     }
-    let ticket = if name == CLIPBOARD_WRITE {
-        tickets::reserve_clipboard(target, id)
+    let ticket = if matches!(name, CLIPBOARD_WRITE | OPEN_URL) {
+        tickets::reserve_review(target, id)
     } else {
         tickets::reserve(target, id)
     };
@@ -174,14 +174,16 @@ fn poll_response(value: &Value) -> Outcome {
 }
 
 fn is_supported_url(value: &str) -> bool {
-    let Some(rest) = value
-        .strip_prefix("https://")
-        .or_else(|| value.strip_prefix("http://"))
-    else {
+    let Some(rest) = value.strip_prefix("https://") else {
         return false;
     };
     !rest.is_empty()
         && !rest.starts_with(['/', '?', '#'])
+        && !rest
+            .split(['/', '?', '#'])
+            .next()
+            .is_some_and(|host| host.contains(['@', '%']))
+        && !rest.contains('\\')
         && !value
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || c == '\\')

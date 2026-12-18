@@ -15,7 +15,7 @@ impl exports::synra::plugin::lifecycle::Guest for Plugin {
     fn deactivate() {
         crate::view::reset();
         crate::actions::tickets::clear();
-        crate::actions::clipboard::clear();
+        crate::actions::approval::clear();
     }
 
     fn migrate(_from_version: String, _to_version: String) -> Outcome {
