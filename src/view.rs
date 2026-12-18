@@ -50,7 +50,7 @@ impl Page {
             ViewInput::Press => {}
             ViewInput::Attachment(_) => return Err(ViewError::Rejected),
             ViewInput::Submitted(text) => {
-                let peer = self.devices.online().ok_or(ViewError::Rejected)?;
+                let peer = self.devices.targets.online().ok_or(ViewError::Rejected)?;
                 let (name, args) = match (self.menu, event.node, event.binding.as_str()) {
                     (Menu::Links, 26, "openCustom") if text.len() <= 2048 => {
                         (actions::OPEN_URL, serde_json::json!({"url":text.trim()}))
@@ -66,21 +66,25 @@ impl Page {
             }
         }
         match (event.node, event.binding.as_str()) {
-            (10..=15, "select") if self.devices.online().is_none() => {
+            (10..=15, "select") if self.devices.targets.online().is_none() => {
                 if self.devices.select(event.node)? {
                     self.exchange.clear();
                 }
             }
-            (16, "previous") if self.devices.online().is_none() => self.devices.turn(false)?,
-            (17, "next") if self.devices.online().is_none() => self.devices.turn(true)?,
-            (18, "change") if self.devices.online().is_some() => {
-                self.devices.deselect();
+            (16, "previous") if self.devices.targets.online().is_none() => {
+                self.devices.targets.turn(false)?
+            }
+            (17, "next") if self.devices.targets.online().is_none() => {
+                self.devices.targets.turn(true)?
+            }
+            (18, "change") if self.devices.targets.online().is_some() => {
+                self.devices.targets.deselect();
                 self.exchange.clear();
                 self.menu = Menu::Main;
             }
             (22, "cancel") if self.exchange.waiting() => self.exchange.cancel(),
             _ => {
-                let target = self.devices.online().ok_or(ViewError::Rejected)?;
+                let target = self.devices.targets.online().ok_or(ViewError::Rejected)?;
                 if self.exchange.waiting() {
                     return Err(ViewError::Rejected);
                 }

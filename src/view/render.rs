@@ -8,10 +8,14 @@ fn short(id: &str) -> &str {
 impl Page {
     pub(super) fn tree(&self) -> ViewTree {
         let mut nodes = Vec::new();
-        if let Some(target) = self.devices.online() {
+        if let Some(target) = self.devices.targets.online() {
             nodes.push(Node::status(
                 20,
-                format!("目标电脑 · {} · {}", target.name, short(&target.id)),
+                format!(
+                    "目标电脑 · {} · {}",
+                    label(&target.name, 18),
+                    short(&target.id)
+                ),
             ));
             nodes.push(Node::button(18, "更换电脑", "change", true));
             if !self.exchange.message.is_empty() {
@@ -101,11 +105,11 @@ impl Page {
                 .message
                 .unwrap_or("选择一台已安装并启用 Starter 的电脑"),
         ));
-        for (i, d) in self.devices.visible().iter().enumerate() {
+        for (i, d) in self.devices.targets.visible().iter().enumerate() {
             let state = if d.online { "在线" } else { "离线" };
             nodes.push(Node::button(
                 10 + i as u32,
-                format!("{state} · {} · {}", d.name, short(&d.id)),
+                format!("{state} · {} · {}", label(&d.name, 18), short(&d.id)),
                 "select",
                 d.online,
             ));
@@ -114,7 +118,7 @@ impl Page {
             (16, false, "上一页", "previous"),
             (17, true, "下一页", "next"),
         ] {
-            if self.devices.can_turn(next) {
+            if self.devices.targets.can_turn(next) {
                 nodes.push(Node::button(id, title, binding, true));
             }
         }

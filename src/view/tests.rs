@@ -5,6 +5,8 @@ fn computer(n: usize, online: bool) -> Computer {
     Computer {
         id: format!("id-{n}"),
         name: "Same name".to_owned(),
+        kind: synra_plugin_sdk::DeviceKind::Desktop,
+        platform: synra_plugin_sdk::DevicePlatform::Desktop,
         online,
     }
 }
@@ -33,14 +35,17 @@ fn reordering_never_changes_the_selected_id_and_disconnect_requires_reselection(
     let mut p = page();
     p.devices
         .update(Ok(vec![computer(1, true), computer(2, true)]));
-    assert!(p.devices.online().is_none());
+    assert!(p.devices.targets.online().is_none());
     assert!(p.interact(click(11, 1)).is_ok());
     assert!(p.interact(click(10, 1)).is_err());
     assert!(
         !p.devices
             .update(Ok(vec![computer(2, true), computer(1, true)]))
     );
-    assert_eq!(p.devices.online().map(|d| d.id.as_str()), Some("id-2"));
+    assert_eq!(
+        p.devices.targets.online().map(|d| d.id.as_str()),
+        Some("id-2")
+    );
     assert!(
         p.devices
             .update(Ok(vec![computer(2, false), computer(1, true)]))
@@ -48,7 +53,7 @@ fn reordering_never_changes_the_selected_id_and_disconnect_requires_reselection(
     assert!(p.interact(click(10, 2)).is_err());
     p.devices
         .update(Ok(vec![computer(1, true), computer(2, true)]));
-    assert!(p.devices.online().is_none());
+    assert!(p.devices.targets.online().is_none());
 }
 
 #[test]
@@ -56,12 +61,12 @@ fn only_the_visible_page_can_select_a_device() {
     let mut picker = Picker::default();
     picker.update(Ok((0..9).map(|i| computer(i, true)).collect()));
     assert!(picker.select(16).is_err());
-    assert!(picker.turn(true).is_ok());
+    assert!(picker.targets.turn(true).is_ok());
     assert!(picker.select(12).is_ok());
-    assert_eq!(picker.online().map(|d| d.id.as_str()), Some("id-8"));
-    assert!(picker.turn(true).is_err());
+    assert_eq!(picker.targets.online().map(|d| d.id.as_str()), Some("id-8"));
+    assert!(picker.targets.turn(true).is_err());
     assert!(picker.update(Err("denied")));
-    assert!(picker.visible().is_empty());
+    assert!(picker.targets.visible().is_empty());
     assert_eq!(picker.message, Some("denied"));
     picker.update(Ok(vec![]));
     assert_ne!(picker.message, Some("denied"));
@@ -105,7 +110,7 @@ fn change_target_retires_an_old_operation_and_hides_submenus() {
     assert!(p.interact(action(23, 3, "links")).is_ok());
     p.exchange.message = "previous peer".to_owned();
     assert!(p.interact(action(18, 4, "change")).is_ok());
-    assert!(p.devices.online().is_none());
+    assert!(p.devices.targets.online().is_none());
     assert!(p.exchange.message.is_empty());
     assert!(p.interact(click(11, 5)).is_ok());
     assert!(p.interact(action(32, 6, "docs")).is_err());
