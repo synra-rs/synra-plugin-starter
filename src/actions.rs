@@ -98,7 +98,7 @@ pub(crate) fn send(name: &str, target: &str, id: &str, args: &Value) -> Outcome 
     if !host::env_can("event:subscribe:_plugin.@synra-plugin/starter.*") {
         return refused("capabilityDenied", "response subscription is unavailable");
     }
-    let ticket = if matches!(name, CLIPBOARD_WRITE | OPEN_URL) {
+    let ticket = if matches!(name, CLIPBOARD_WRITE | OPEN_URL | APPS_OPEN) {
         tickets::reserve_review(target, id)
     } else {
         tickets::reserve(target, id)

@@ -114,7 +114,7 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         EVENT_APPS_LIST => reply(
             from,
             request_id,
-            guarded("platform:open-path", || {
+            guarded(approval::APP, || {
                 Outcome::Ok(Value::Array(host_app_catalog()).to_string())
             }),
         ),
@@ -133,16 +133,12 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
                     refused("badArgument", "event app id is invalid"),
                 );
             }
-            reply(
-                from,
-                request_id,
-                guarded("platform:open-path", || {
-                    if !host_app_catalog().iter().any(|app| app["id"] == app_id) {
-                        return refused("badArgument", "unregistered application");
-                    }
-                    host::platform_open_path(&format!("synra-app://{app_id}"))
-                }),
-            )
+            review(from, request_id, approval::APP, || {
+                if !host_app_catalog().iter().any(|app| app["id"] == app_id) {
+                    return refused("unregistered", "unregistered application");
+                }
+                host::platform_open_path(&format!("synra-app://{app_id}"))
+            })
         }
         _ => reply(
             from,

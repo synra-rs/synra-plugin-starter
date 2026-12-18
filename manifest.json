@@ -52,7 +52,7 @@
     {
       "cap": "platform:open-path",
       "optional": true,
-      "reason": "Open a registered local application selected from the computer's application list."
+      "reason": "List registered app names and request a launch. Each launch needs approval on this computer."
     },
     {
       "cap": "platform:write-clipboard",

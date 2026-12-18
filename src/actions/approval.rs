@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::{cell::RefCell, collections::VecDeque};
 use synra_plugin_sdk::Outcome;
 
+pub(super) const APP: &str = "platform:open-path";
 pub(super) const LINK: &str = "platform:open-url";
 pub(super) const COPY: &str = "platform:write-clipboard";
 
@@ -55,6 +56,8 @@ pub(super) fn finish(
     status: &str,
 ) -> Option<(String, Outcome)> {
     let result = match (action, status) {
+        (APP, "completed") => Outcome::Ok(r#"{"status":"started"}"#.into()),
+        (APP, "failed") => refused("launchFailed", "application launch failed"),
         (LINK, "completed") => Outcome::Ok(r#"{"status":"dispatched"}"#.into()),
         (COPY, "completed") => Outcome::Ok(r#"{"status":"written"}"#.into()),
         (_, "declined") => refused("declined", "request declined"),
@@ -87,6 +90,11 @@ mod tests {
     #[test]
     fn interleaved_reviews_bind_action_and_ticket() {
         clear();
+        admit("app", APP);
+        assert!(finish("peer", "app", LINK, "completed").is_none());
+        assert!(
+            matches!(finish("peer","app",APP,"completed"),Some((_,Outcome::Ok(data))) if data.contains("started"))
+        );
         admit("first", LINK);
         admit("next", COPY);
         assert!(finish("peer", "first", COPY, "completed").is_none());

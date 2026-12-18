@@ -89,7 +89,9 @@ impl Exchange {
         match actions::send(name, &peer.id, &id, &args) {
             Outcome::Ok(_) => {
                 self.pending = Some((id, name));
-                self.message = if name == actions::OPEN_URL {
+                self.message = if name == actions::APPS_OPEN {
+                    "正在等待对端回执，请在接收端首页核对应用并确认"
+                } else if name == actions::OPEN_URL {
                     "正在等待对端回执，请在接收端首页核对网址并确认"
                 } else if name == actions::CLIPBOARD_WRITE {
                     "正在等待对端回执，请在接收端首页查看并确认剪贴板请求"
@@ -155,6 +157,8 @@ impl Exchange {
                     .collect();
                 format!("对端允许打开 {} 个应用", self.apps.len())
             }
+            actions::APPS_OPEN if value["status"] == "started" => "对端已启动应用".into(),
+            actions::APPS_OPEN => "对端没有返回启动结果".into(),
             actions::OPEN_URL if value["status"] == "dispatched" => {
                 "对端已将链接交给系统处理".into()
             }
@@ -186,6 +190,8 @@ fn failure(code: &str) -> &'static str {
         "declined" => "对端已拒绝本次请求",
         "expired" => "对端确认已超时，本次请求未执行",
         "busy" => "对端正在处理其他请求，请稍后再试",
+        "unregistered" => "应用已不在对端允许列表中，请重新查询",
+        "launchFailed" => "应用无法启动，请在对端核对文件是否发生变化",
         "openFailed" => "对端未能将链接交给系统处理",
         "clipboardFailed" => "对端写入剪贴板失败",
         "badArgument" => "内容无效，请检查输入。链接仅支持 HTTPS。",
