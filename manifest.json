@@ -1,7 +1,7 @@
 {
   "$schema": "https://synra-app.dev/schema/manifest/v1.json",
   "id": "@synra-plugin/starter",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "title": "Synra Starter",
   "description": "Synra capability showcase, plugin reference and diagnostics.",
   "publisher": {
@@ -25,7 +25,8 @@
         "select", "previous", "next", "change", "inspect", "apps", "launch",
         "links", "docs", "source", "clipboard", "write", "selection", "back", "cancel",
         "openCustom", "writeCustom",
-        "files", "pickFile", "fileBack", "fileNext", "filePrev", "stopFile", "newFile"
+        "files", "pickFile", "fileBack", "fileNext", "filePrev", "stopFile", "newFile",
+        "checkSetup", "checkAccess", "syncStarter"
       ]
     }
   },

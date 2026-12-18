@@ -35,6 +35,10 @@ impl Page {
     }
 
     fn operations(&self, nodes: &mut Vec<Node>) {
+        if let Some(check) = &self.check {
+            check.render(nodes);
+            return;
+        }
         for (i, (_, name)) in self.exchange.apps.iter().enumerate() {
             nodes.push(Node::button(
                 40 + i as u32,
@@ -70,6 +74,7 @@ impl Page {
         if self.menu == Menu::Main {
             nodes.push(Node::button(23, "打开链接…", "links", true));
             nodes.push(Node::button(24, "传递文本…", "clipboard", true));
+            nodes.push(Node::button(120, "检查对端安装与权限…", "checkSetup", true));
         } else {
             nodes.push(Node::button(25, "返回操作列表", "back", true));
         }
@@ -104,7 +109,7 @@ impl Page {
             4,
             self.devices
                 .message
-                .unwrap_or("选择一台已安装并启用 Starter 的电脑"),
+                .unwrap_or("选择一台电脑，可先检查对端的安装和授权状态"),
         ));
         for (i, d) in self.devices.targets.visible().iter().enumerate() {
             let state = if d.online { "在线" } else { "离线" };

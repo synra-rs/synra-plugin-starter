@@ -15,6 +15,19 @@ background actions and device events. The desktop and Android hosts render the n
    links, clipboard writes and app launches), controls return with a warning. The remote operation may still run. Check its outcome before
    sending again. Starter never retries automatically and ignores late replies.
 
+## Check a computer before using remote actions
+
+Select the paired computer and choose **检查对端安装与权限…**. This checks Starter
+on that computer without running a remote action. You can also check individual
+permissions for opening a link, writing clipboard text, sharing a selection or
+launching a registered application. A permission does not guarantee OS support.
+
+Only a matching reply that explicitly says Starter is missing offers **同步 Starter…**.
+This opens a separate host confirmation. The recipient still decides whether to
+receive, install, authorize and enable the plugin. No settings or grants are copied.
+A failed check or a six-second timeout tells you nothing about installation.
+Changing targets discards the result.
+
 ## Send a file
 
 Install Starter on the sender only. Grant `device:list`, `device:send:*`,

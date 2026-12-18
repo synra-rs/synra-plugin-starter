@@ -9,6 +9,7 @@ mod devices;
 mod exchange;
 mod files;
 mod render;
+pub(crate) mod setup;
 #[cfg(test)]
 mod tests;
 
@@ -30,6 +31,7 @@ struct Page {
     devices: devices::Picker,
     exchange: exchange::Exchange,
     files: Option<files::Panel>,
+    check: Option<setup::Check>,
 }
 
 impl Page {
@@ -41,6 +43,7 @@ impl Page {
             devices: devices::Picker::default(),
             exchange: exchange::Exchange::default(),
             files: None,
+            check: None,
         }
     }
 
@@ -54,6 +57,9 @@ impl Page {
                 self.files = None;
             }
             return Ok(ViewEffect::Refresh);
+        }
+        if self.check.is_some() && !matches!(event.input, ViewInput::Press) {
+            return Err(ViewError::Rejected);
         }
         match event.input {
             ViewInput::Press => {}
@@ -90,6 +96,7 @@ impl Page {
                 self.devices.targets.turn(true)?
             }
             (18, "change") if self.devices.targets.online().is_some() => {
+                self.check = None;
                 self.devices.targets.deselect();
                 self.exchange.clear();
                 self.menu = Menu::Main;
@@ -100,7 +107,20 @@ impl Page {
                 if self.exchange.waiting() {
                     return Err(ViewError::Rejected);
                 }
+                if let Some(check) = self.check.as_mut() {
+                    if event.node == 25 && event.binding == "back" {
+                        self.check = None;
+                        return Ok(ViewEffect::Refresh);
+                    }
+                    return check.interact(&target.id, event.node, &event.binding);
+                }
                 match (self.menu, event.node, event.binding.as_str()) {
+                    (Menu::Main, 120, "checkSetup") => {
+                        self.exchange.clear();
+                        let (check, effect) = setup::Check::begin(&target.id);
+                        self.check = Some(check);
+                        return Ok(effect);
+                    }
                     (Menu::Main, 23, "links") => self.menu = Menu::Links,
                     (Menu::Main, 24, "clipboard") => self.menu = Menu::Clipboard,
                     (Menu::Links | Menu::Clipboard, 25, "back") => self.menu = Menu::Main,
@@ -125,8 +145,12 @@ impl Page {
             return files.read();
         }
         if self.devices.update(devices::paired()) {
+            self.check = None;
             self.exchange.clear();
             self.menu = Menu::Main;
+        }
+        if let Some(check) = self.check.as_mut() {
+            check.refresh();
         }
         self.exchange.receive();
         self.tree()
