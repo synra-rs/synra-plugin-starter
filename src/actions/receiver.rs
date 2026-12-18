@@ -32,6 +32,20 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         Some(value) if is_device_id(value) => value,
         _ => return refused("badArgument", "event context has no valid sender device"),
     };
+    if name == "_synra.clipboard.completed" && !event.contains_key("senderPluginId") {
+        let ticket = event
+            .get("requestId")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let status = payload
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        return match super::clipboard::finish(from, ticket, status) {
+            Some((wire, outcome)) => reply(from, &wire, outcome),
+            None => refused("stale", "no matching clipboard approval"),
+        };
+    }
     if event.get("senderPluginId").and_then(Value::as_str) != Some("@synra-plugin/starter") {
         return refused("badArgument", "unexpected sender plugin");
     }
@@ -78,13 +92,15 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
             ),
         },
         EVENT_CLIPBOARD_WRITE => match payload.get("text").and_then(Value::as_str) {
-            Some(text) if text.len() <= MAX_TEXT => reply(
-                from,
-                request_id,
-                guarded("platform:write-clipboard", || {
+            Some(text) if text.len() <= MAX_TEXT => {
+                let outcome = guarded("platform:write-clipboard", || {
                     host::platform_write_clipboard(text)
-                }),
-            ),
+                });
+                match super::clipboard::reserve(from, request_id, outcome) {
+                    Ok(()) => Outcome::Ok(String::new()),
+                    Err(error) => reply(from, request_id, error),
+                }
+            }
             _ => reply(
                 from,
                 request_id,

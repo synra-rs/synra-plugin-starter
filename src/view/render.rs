@@ -58,9 +58,9 @@ impl Page {
             )),
             Menu::Clipboard => nodes.push(Node::edit_text(
                 27,
-                "写入对端剪贴板的文本",
+                "发送单行文本，需对端确认（最多 1 KiB）",
                 "writeCustom",
-                4096,
+                1024,
             )),
             Menu::Main => {}
         }

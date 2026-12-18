@@ -26,6 +26,15 @@ thread_local! {
 
 /// A local poll key can be reused later. Never reuse it as a wire correlation ID.
 pub(crate) fn reserve(peer: &str, id: &str) -> Option<String> {
+    reserve_for(peer, id, WAIT_MS)
+}
+
+/// Allow 30 seconds of receiver review plus transport and callback delivery.
+pub(super) fn reserve_clipboard(peer: &str, id: &str) -> Option<String> {
+    reserve_for(peer, id, 40_000)
+}
+
+fn reserve_for(peer: &str, id: &str, wait_ms: u64) -> Option<String> {
     TICKETS.with_borrow_mut(|tickets| {
         if tickets.iter().any(|t| t.id == id) {
             return None;
@@ -38,7 +47,7 @@ pub(crate) fn reserve(peer: &str, id: &str) -> Option<String> {
         let wire = env::env_request_id();
         tickets.push_back(Ticket {
             wire: wire.clone(),
-            deadline: env::env_monotonic_ms().saturating_add(WAIT_MS),
+            deadline: env::env_monotonic_ms().saturating_add(wait_ms),
             peer: peer.into(),
             id: id.into(),
             result: None,

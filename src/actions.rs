@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use synra_plugin_sdk::{Error, Outcome, host};
 
+pub(crate) mod clipboard;
 mod receiver;
 #[cfg(test)]
 mod tests;
@@ -29,7 +30,7 @@ pub const EVENT_APPS_OPEN: &str = "_plugin.@synra-plugin/starter.apps-open";
 pub const EVENT_RESPONSE: &str = "_plugin.@synra-plugin/starter.response";
 
 const MAX_ARGS: usize = 64 * 1024;
-const MAX_TEXT: usize = 64 * 1024;
+pub(crate) const MAX_TEXT: usize = 1024;
 const MAX_URL: usize = 2048;
 const MAX_APP_ID: usize = 128;
 const MAX_REQUEST_ID: usize = 128;
@@ -97,7 +98,12 @@ pub(crate) fn send(name: &str, target: &str, id: &str, args: &Value) -> Outcome 
     if !host::env_can("event:subscribe:_plugin.@synra-plugin/starter.*") {
         return refused("capabilityDenied", "response subscription is unavailable");
     }
-    let Some(wire) = tickets::reserve(target, id) else {
+    let ticket = if name == CLIPBOARD_WRITE {
+        tickets::reserve_clipboard(target, id)
+    } else {
+        tickets::reserve(target, id)
+    };
+    let Some(wire) = ticket else {
         return refused("busy", "duplicate request or full queue");
     };
     payload["requestId"] = Value::String(wire);

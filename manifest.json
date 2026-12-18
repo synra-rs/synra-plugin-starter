@@ -57,7 +57,7 @@
     {
       "cap": "platform:write-clipboard",
       "optional": true,
-      "reason": "Write clipboard text on a computer for the clipboard demonstration."
+      "reason": "Ask the receiving computer to review and approve a single clipboard write."
     },
     {
       "cap": "event:subscribe:_plugin.@synra-plugin/starter.*",
@@ -92,7 +92,7 @@
     },
     {
       "name": "starter.clipboard-read-selection",
-      "description": "Ask the selected computer for its current clipboard text.",
+      "description": "Request selected text from the computer if the selection service is available.",
       "args": {
         "type": "object",
         "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 } },
@@ -105,7 +105,7 @@
       "description": "Send text to the selected computer clipboard.",
       "args": {
         "type": "object",
-        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 }, "text": { "type": "string", "maxLength": 65536 } },
+        "properties": { "target": { "type": "string", "maxLength": 36 }, "requestId": { "type": "string", "maxLength": 128 }, "text": { "type": "string", "maxLength": 1024 } },
         "required": ["target", "requestId", "text"],
         "additionalProperties": false
       }
@@ -145,7 +145,7 @@
     { "name": "_plugin.@synra-plugin/starter.inspect", "payload": { "type": "object", "required": ["requestId"], "properties": { "requestId": { "type": "string", "maxLength": 128 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.open-url", "payload": { "type": "object", "required": ["requestId", "url"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "url": { "type": "string", "maxLength": 2048 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.clipboard-read-selection", "payload": { "type": "object", "required": ["requestId"], "properties": { "requestId": { "type": "string", "maxLength": 128 } }, "additionalProperties": false } },
-    { "name": "_plugin.@synra-plugin/starter.clipboard-write", "payload": { "type": "object", "required": ["requestId", "text"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "text": { "type": "string", "maxLength": 65536 } }, "additionalProperties": false } },
+    { "name": "_plugin.@synra-plugin/starter.clipboard-write", "payload": { "type": "object", "required": ["requestId", "text"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "text": { "type": "string", "maxLength": 1024 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.apps-list", "payload": { "type": "object", "required": ["requestId"], "properties": { "requestId": { "type": "string", "maxLength": 128 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.apps-open", "payload": { "type": "object", "required": ["requestId", "appId"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "appId": { "type": "string", "maxLength": 128 } }, "additionalProperties": false } },
     { "name": "_plugin.@synra-plugin/starter.response", "payload": { "type": "object", "required": ["requestId", "status"], "properties": { "requestId": { "type": "string", "maxLength": 128 }, "status": { "type": "string", "maxLength": 16 }, "code": { "type": "string", "maxLength": 64 }, "message": { "type": "string", "maxLength": 256 }, "value": {} }, "additionalProperties": false } }

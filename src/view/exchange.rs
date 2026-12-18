@@ -89,7 +89,12 @@ impl Exchange {
         match actions::send(name, &peer.id, &id, &args) {
             Outcome::Ok(_) => {
                 self.pending = Some((id, name));
-                self.message = "已加入发送队列，正在等待对端回执".into();
+                self.message = if name == actions::CLIPBOARD_WRITE {
+                    "正在等待对端回执，请在接收端首页查看并确认剪贴板请求"
+                } else {
+                    "已加入发送队列，正在等待对端回执"
+                }
+                .into();
             }
             Outcome::Err(err) => self.message = failure(&err.code).to_owned(),
         }
@@ -148,6 +153,10 @@ impl Exchange {
                     .collect();
                 format!("对端允许打开 {} 个应用", self.apps.len())
             }
+            actions::CLIPBOARD_WRITE if value["status"] == "written" => {
+                "对端已确认写入剪贴板".into()
+            }
+            actions::CLIPBOARD_WRITE => "对端没有返回写入结果".into(),
             actions::CLIPBOARD_READ_SELECTION => {
                 let text = value.as_str().map(|v| label(v, 500)).unwrap_or_default();
                 if text.is_empty() {
@@ -167,7 +176,11 @@ fn failure(code: &str) -> &'static str {
         "unsupported" | "notImplemented" => "对端暂不支持此操作",
         "unavailable" => "对端未开放此系统能力或尚未授权",
         "deviceOffline" | "device_offline" => "电脑已离线，请刷新设备列表",
-        "timeout" => "5 秒内未收到执行结果。对端可能已执行，请核实后再操作。",
+        "timeout" => "等待超时，未收到执行结果。对端可能已执行，请核实后再操作。",
+        "declined" => "对端已拒绝写入剪贴板",
+        "expired" => "对端确认已超时，剪贴板未写入",
+        "busy" => "对端正在处理其他请求，请稍后再试",
+        "clipboardFailed" => "对端写入剪贴板失败",
         "badArgument" => "内容无效，请检查输入。链接仅支持 http 或 https。",
         _ => "请求失败，请检查连接和授权后重试",
     }

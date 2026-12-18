@@ -55,7 +55,7 @@ impl Page {
                     (Menu::Links, 26, "openCustom") if text.len() <= 2048 => {
                         (actions::OPEN_URL, serde_json::json!({"url":text.trim()}))
                     }
-                    (Menu::Clipboard, 27, "writeCustom") if text.len() <= 4096 => {
+                    (Menu::Clipboard, 27, "writeCustom") if text.len() <= actions::MAX_TEXT => {
                         (actions::CLIPBOARD_WRITE, serde_json::json!({"text":text}))
                     }
                     _ => return Err(ViewError::Rejected),

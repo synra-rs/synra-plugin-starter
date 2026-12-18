@@ -1,6 +1,17 @@
 use super::*;
 
 #[test]
+fn clipboard_allows_review_without_extending_other_requests() -> Result<(), &'static str> {
+    clear();
+    let copy = reserve_clipboard("peer", "copy").ok_or("copy")?;
+    let plain = reserve("peer", "plain").ok_or("plain")?;
+    env::advance(30_000);
+    assert!(!deliver("peer", &plain, json!({"status":"ok"})));
+    assert!(deliver("peer", &copy, json!({"status":"ok"})));
+    Ok(())
+}
+
+#[test]
 fn timeout_is_terminal_even_if_the_local_key_is_reused() -> Result<(), &'static str> {
     clear();
     let first = reserve("peer", "original").ok_or("reservation")?;
