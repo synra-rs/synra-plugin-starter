@@ -4,17 +4,32 @@ use std::cell::RefCell;
 use synra_plugin_sdk::views::{
     Interaction, ViewContext, ViewEffect, ViewError, ViewInput, ViewTree,
 };
+use synra_plugin_sdk::{host, peer_check::PeerCheck};
 
 mod devices;
 mod exchange;
 mod files;
 mod render;
-pub(crate) mod setup;
 #[cfg(test)]
 mod tests;
 
+const PERMISSIONS: &[(&str, &str)] = &[
+    ("打开链接", "platform:open-url"),
+    ("写入剪贴板", "platform:write-clipboard"),
+    ("分享选区", "platform:read-selection"),
+    ("启动应用", "platform:open-path"),
+];
+
 thread_local! {
     static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn deliver_check(event: &serde_json::Value) -> bool {
+    PAGE.with_borrow_mut(|slot| {
+        slot.as_mut()
+            .and_then(|page| page.check.as_mut())
+            .is_some_and(|check| check.receive(event, host::env_monotonic_ms()))
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,7 +46,7 @@ struct Page {
     devices: devices::Picker,
     exchange: exchange::Exchange,
     files: Option<files::Panel>,
-    check: Option<setup::Check>,
+    check: Option<PeerCheck>,
 }
 
 impl Page {
@@ -117,7 +132,7 @@ impl Page {
                 match (self.menu, event.node, event.binding.as_str()) {
                     (Menu::Main, 120, "checkSetup") => {
                         self.exchange.clear();
-                        let (check, effect) = setup::Check::begin(&target.id);
+                        let (check, effect) = PeerCheck::begin(&target.id, "Starter", PERMISSIONS);
                         self.check = Some(check);
                         return Ok(effect);
                     }
@@ -150,7 +165,7 @@ impl Page {
             self.menu = Menu::Main;
         }
         if let Some(check) = self.check.as_mut() {
-            check.refresh();
+            check.refresh(host::env_monotonic_ms());
         }
         self.exchange.receive();
         self.tree()

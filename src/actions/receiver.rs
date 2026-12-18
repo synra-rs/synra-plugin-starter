@@ -33,8 +33,7 @@ pub(crate) fn on_event(event_json: &str) -> Outcome {
         _ => return refused("badArgument", "event context has no valid sender device"),
     };
     if name == "_synra.plugin.status.checked" && !event.contains_key("senderPluginId") {
-        let ticket = event.get("requestId").and_then(Value::as_str);
-        return if ticket.is_some_and(|id| crate::view::setup::deliver(from, id, payload)) {
+        return if crate::view::deliver_check(&Value::Object(event)) {
             Outcome::Ok(String::new())
         } else {
             refused("stale", "no matching plugin check")

@@ -74,7 +74,7 @@ impl Page {
         if self.menu == Menu::Main {
             nodes.push(Node::button(23, "打开链接…", "links", true));
             nodes.push(Node::button(24, "传递文本…", "clipboard", true));
-            nodes.push(Node::button(120, "检查对端安装与权限…", "checkSetup", true));
+            nodes.push(super::PeerCheck::entry());
         } else {
             nodes.push(Node::button(25, "返回操作列表", "back", true));
         }
