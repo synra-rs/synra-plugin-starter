@@ -43,7 +43,9 @@ a one-use handle and a transfer ID. It never sees the path or file contents.
 The panel follows one transfer at a time. Reopen **查看文件发送记录** while the
 same plugin instance is running to check progress or request cancellation.
 Closing the view keeps the job alive. Only a confirmed completion says **已送达**.
-If the result is unknown, check the destination before sending again.
+When the host sends the completion message but loses the receipt, the panel shows
+**未确认送达** even if cancellation was requested while waiting. Check the
+recipient’s inbox before sending again.
 
 ## Current coverage
 
