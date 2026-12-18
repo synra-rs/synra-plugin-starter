@@ -3,7 +3,7 @@ use super::ViewError;
 pub(super) use synra_plugin_sdk::DeviceTarget as Computer;
 use synra_plugin_sdk::{devices::DesktopPicker, host};
 
-pub(super) fn computers() -> Result<Vec<Computer>, &'static str> {
+pub(super) fn paired() -> Result<Vec<Computer>, &'static str> {
     if !host::env_can("device:list") {
         return Err("未授权读取设备，请在插件管理中允许 device:list");
     }

@@ -7,6 +7,7 @@ use synra_plugin_sdk::views::{
 
 mod devices;
 mod exchange;
+mod files;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,7 @@ struct Page {
     revision: u64,
     devices: devices::Picker,
     exchange: exchange::Exchange,
+    files: Option<files::Panel>,
 }
 
 impl Page {
@@ -38,6 +40,7 @@ impl Page {
             revision: 0,
             devices: devices::Picker::default(),
             exchange: exchange::Exchange::default(),
+            files: None,
         }
     }
 
@@ -46,6 +49,12 @@ impl Page {
             return Err(ViewError::Stale);
         }
         self.revision = event.request;
+        if let Some(files) = &mut self.files {
+            if files.interact(event)? {
+                self.files = None;
+            }
+            return Ok(ViewEffect::Refresh);
+        }
         match event.input {
             ViewInput::Press => {}
             ViewInput::Attachment(_) => return Err(ViewError::Rejected),
@@ -66,6 +75,9 @@ impl Page {
             }
         }
         match (event.node, event.binding.as_str()) {
+            (80, "files") if self.devices.targets.online().is_none() => {
+                self.files = Some(files::Panel::default());
+            }
             (10..=15, "select") if self.devices.targets.online().is_none() => {
                 if self.devices.select(event.node)? {
                     self.exchange.clear();
@@ -109,7 +121,10 @@ impl Page {
     }
 
     fn read(&mut self) -> ViewTree {
-        if self.devices.update(devices::computers()) {
+        if let Some(files) = &mut self.files {
+            return files.read();
+        }
+        if self.devices.update(devices::paired()) {
             self.exchange.clear();
             self.menu = Menu::Main;
         }
@@ -126,6 +141,7 @@ impl Drop for Page {
 
 pub(crate) fn reset() {
     PAGE.set(None);
+    files::clear();
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -155,7 +171,7 @@ impl synra_plugin_sdk::views::Guest for crate::guest::Plugin {
 
     fn close(id: u64) {
         if PAGE.with_borrow(|slot| slot.as_ref().is_some_and(|p| p.context.id == id)) {
-            reset();
+            PAGE.set(None);
         }
     }
 }

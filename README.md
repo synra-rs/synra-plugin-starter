@@ -1,7 +1,7 @@
 # Synra Starter
 
 Starter is a native Synra plugin. A single Rust/Wasm component handles the page,
-background actions and device events. The desktop host renders every control.
+background actions and device events. The desktop and Android hosts render the native controls.
 
 ## Try it
 
@@ -14,6 +14,23 @@ background actions and device events. The desktop host renders every control.
    The page updates on receipt. After five seconds without a reply (40 seconds for
    links, clipboard writes and app launches), controls return with a warning. The remote operation may still run. Check its outcome before
    sending again. Starter never retries automatically and ignores late replies.
+
+## Send a file
+
+Install Starter on the sender only. Grant `device:list`, `device:send:*`,
+`file:transfer:send` and `file:transfer:read`. The device change subscription
+is optional. Use a trusted network and non-sensitive files because the connection
+is unencrypted.
+
+Choose **发送文件…** from the initial page, then pick a file beside the intended
+online device. The host shows the exact destination, name and size for approval.
+The other device must accept before it receives any file content. The plugin gets
+a one-use handle and a transfer ID. It never sees the path or file contents.
+
+The panel follows one transfer at a time. Reopen **查看文件发送记录** while the
+same plugin instance is running to check progress or request cancellation.
+Closing the view keeps the job alive. Only a confirmed completion says **已送达**.
+If the result is unknown, check the destination before sending again.
 
 ## Current coverage
 

@@ -1,7 +1,7 @@
 use super::{Menu, Page, ViewTree, exchange::DEMOS, label};
 use synra_plugin_sdk::{host, views::ViewNode as Node};
 
-fn short(id: &str) -> &str {
+pub(super) fn short(id: &str) -> &str {
     id.get(id.len().saturating_sub(8)..).unwrap_or("?")
 }
 
@@ -99,6 +99,7 @@ impl Page {
                 synra_plugin_sdk::CONTRACT_VERSION
             ),
         ));
+        nodes.push(super::files::entry());
         nodes.push(Node::text(
             4,
             self.devices
