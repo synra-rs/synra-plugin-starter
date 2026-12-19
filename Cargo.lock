@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "synra-plugin-starter"
-version = "0.2.10"
+version = "0.2.11"
 dependencies = [
  "serde_json",
  "synra-plugin-sdk",

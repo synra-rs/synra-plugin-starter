@@ -1,7 +1,7 @@
 {
   "$schema": "https://synra-app.dev/schema/manifest/v1.json",
   "id": "@synra-plugin/starter",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "title": "Synra Starter",
   "description": "Synra capability showcase, plugin reference and diagnostics.",
   "publisher": {
@@ -59,7 +59,7 @@
     {
       "cap": "platform:open-url",
       "optional": true,
-      "reason": "Ask the receiving computer to review and approve opening one HTTPS link."
+      "reason": "Open a validated HTTPS link on the paired computer."
     },
     {
       "cap": "platform:open-path",
@@ -74,7 +74,7 @@
     {
       "cap": "platform:write-clipboard",
       "optional": true,
-      "reason": "Ask the receiving computer to review and approve a single clipboard write."
+      "reason": "Write text directly to the paired computer’s clipboard."
     },
     {
       "cap": "event:subscribe:_plugin.@synra-plugin/starter.*",

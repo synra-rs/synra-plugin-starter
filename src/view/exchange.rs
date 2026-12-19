@@ -92,11 +92,11 @@ impl Exchange {
                 self.message = if name == actions::APPS_OPEN {
                     "正在等待对端回执，请在接收端首页核对应用并确认"
                 } else if name == actions::OPEN_URL {
-                    "正在等待对端回执，请在接收端首页核对网址并确认"
+                    "正在对端打开链接…"
                 } else if name == actions::CLIPBOARD_READ_SELECTION {
                     "等待对端回执，请在接收端首页预览并确认选区。连接未加密，请勿共享敏感内容"
                 } else if name == actions::CLIPBOARD_WRITE {
-                    "正在等待对端回执，请在接收端首页查看并确认剪贴板请求"
+                    "正在写入对端剪贴板…"
                 } else {
                     "已加入发送队列，正在等待对端回执"
                 }
@@ -165,9 +165,7 @@ impl Exchange {
                 "对端已将链接交给系统处理".into()
             }
             actions::OPEN_URL => "对端没有返回链接处理结果".into(),
-            actions::CLIPBOARD_WRITE if value["status"] == "written" => {
-                "对端已确认写入剪贴板".into()
-            }
+            actions::CLIPBOARD_WRITE if value["status"] == "written" => "已写入对端剪贴板".into(),
             actions::CLIPBOARD_WRITE => "对端没有返回写入结果".into(),
             actions::CLIPBOARD_READ_SELECTION => {
                 let text = value.as_str().map(|v| label(v, 500)).unwrap_or_default();

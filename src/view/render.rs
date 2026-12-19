@@ -56,13 +56,13 @@ impl Page {
         match self.menu {
             Menu::Links => nodes.push(Node::edit_text(
                 26,
-                "自定义 HTTPS 链接（需对端确认）",
+                "在对端打开 HTTPS 链接",
                 "openCustom",
                 2048,
             )),
             Menu::Clipboard => nodes.push(Node::edit_text(
                 27,
-                "发送单行文本，需对端确认（最多 1 KiB）",
+                "写入对端剪贴板（单行，最多 1 KiB）",
                 "writeCustom",
                 1024,
             )),

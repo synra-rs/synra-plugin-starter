@@ -6,7 +6,7 @@ background actions and device events. The desktop and Android hosts render the n
 ## Try it
 
 1. Build [the plugin](./CONTRIBUTING.md) and install `dist/starter.synra` on two paired computers.
-2. Approve execution and enable Starter. Local diagnostics need no additional permissions.
+2. Confirm installation once to grant all available permissions and enable Starter.
 3. To run a round trip, grant both copies `device:send:*` and
    `event:subscribe:_plugin.@synra-plugin/starter.*`. Grant `device:list` on the sender.
    The optional device-change subscription keeps the visible picker current.
@@ -23,8 +23,8 @@ permissions for opening a link, writing clipboard text, sharing a selection or
 launching a registered application. A permission does not guarantee OS support.
 
 Only a matching reply that explicitly says Starter is missing offers **同步 Starter…**.
-This opens a separate host confirmation. The recipient still decides whether to
-receive, install, authorize and enable the plugin. No settings or grants are copied.
+The recipient can accept the sync once to install and enable Starter with
+the permissions supported on that device. Settings are not copied.
 A failed check or a six-second timeout tells you nothing about installation.
 Changing targets discards the result.
 
@@ -54,8 +54,8 @@ recipient’s inbox before sending again.
 | Local diagnostics | Plugin, WIT, SDK, host type, language and theme |
 | Computer picker | Explicit selection, pagination, offline state and removal |
 | Remote diagnostics | A correlated request and reply, including while the receiver page is closed |
-| Links | Choose a preset or submit an HTTPS link (2,048 UTF-8 bytes). On Windows, grant the receiving plugin `platform:open-url` and review the destination on Home within 30 seconds. Approval hands the reviewed URL to the OS. A successful reply does not guarantee the page loaded. Never send private links or tokens over the unencrypted connection. |
-| Clipboard writes | Send one line (1,024 UTF-8 bytes). On Windows, grant the receiving plugin `platform:write-clipboard`, open Home and review the text within 30 seconds. Only explicit approval can replace the clipboard. Never send secrets over this unencrypted connection. Closing the sender page cannot recall a delivered request. |
+| Links | Send a preset or custom HTTPS link up to 2,048 UTF-8 bytes. An authorized Windows receiver validates it and opens the default browser directly. A receipt confirms dispatch only. |
+| Clipboard writes | Send a single line up to 1,024 UTF-8 bytes. With `platform:write-clipboard`, the receiver replaces clipboard text directly. Never send secrets over this unencrypted connection. |
 | Selected text | On Windows, grant `platform:read-selection`. Select one line in an accessible editor before sending the request. On the receiving computer, preview the selection on Home and share once. This releases the previewed text to the plugin for transmission over an unencrypted connection. Never share secrets. The clipboard is untouched. |
 | Application catalog and launch | On Windows, register local applications in Settings, then grant the receiving plugin `platform:open-path`. Only registered names and IDs are shared. Each launch requires approval on Home. Re-register an updated executable. |
 
